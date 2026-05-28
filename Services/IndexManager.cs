@@ -27,6 +27,7 @@ public class IndexManager
     {
         using var connection = new SqliteConnection(_connectionString);
         connection.Open();
+        connection.Execute("PRAGMA journal_mode = 'wal';");
 
         var createTableSql = @"
             CREATE TABLE IF NOT EXISTS Items (
@@ -91,12 +92,14 @@ public class IndexManager
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         
-        var searchPattern = query + "*";
+        // Escape quotes and use FTS5 prefix search syntax for phrases: "query"*
+        var cleanQuery = query.Replace("\"", "");
+        var searchPattern = "\"" + cleanQuery + "\"*";
         var sql = @"
             SELECT i.Id, i.Title, i.Subtitle, i.Path, i.TypeHint
             FROM Items i
             JOIN ItemsSearch s ON i.rowid = s.rowid
-            WHERE s.Title MATCH @Query OR i.Title LIKE @LikeQuery
+            WHERE ItemsSearch MATCH @Query
             ORDER BY 
                 CASE WHEN i.Title LIKE @ExactQuery THEN 1 
                      WHEN i.Title LIKE @LikeQuery THEN 2
@@ -111,7 +114,7 @@ public class IndexManager
                 SELECT i.Id, i.Title, i.Subtitle, i.Path, i.TypeHint
                 FROM Items i
                 JOIN ItemsSearch s ON i.rowid = s.rowid
-                WHERE (s.Title MATCH @Query OR i.Title LIKE @LikeQuery)
+                WHERE ItemsSearch MATCH @Query
                   AND i.TypeHint = @Filter
                 ORDER BY 
                     CASE WHEN i.Title LIKE @ExactQuery THEN 1 

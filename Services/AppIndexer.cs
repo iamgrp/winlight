@@ -22,15 +22,13 @@ public class AppIndexer
 
     private void ScanDirectory(string dir, List<SearchResult> apps)
     {
-        if (!Directory.Exists(dir)) return;
-
         try
         {
-            foreach (var file in Directory.EnumerateFiles(dir, "*.lnk", SearchOption.AllDirectories))
+            if (!Directory.Exists(dir)) return;
+
+            foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
             {
                 var name = Path.GetFileNameWithoutExtension(file);
-                // Exclude some common non-app shortcuts like "Uninstall", "Help" if desired, 
-                // but for v1 just index everything in the programs folder.
                 apps.Add(new SearchResult
                 {
                     Id = file,
@@ -40,10 +38,13 @@ public class AppIndexer
                     TypeHint = "App"
                 });
             }
+
+            foreach (var subDir in Directory.EnumerateDirectories(dir))
+            {
+                ScanDirectory(subDir, apps);
+            }
         }
-        catch (UnauthorizedAccessException)
-        {
-            // Ignore folders we can't read
-        }
+        catch (UnauthorizedAccessException) { }
+        catch (Exception) { }
     }
 }

@@ -17,39 +17,44 @@ public class FileIndexer
     {
         var results = new List<SearchResult>();
         
-        var foldersToScan = new[]
+        var foldersToScan = new List<string>
         {
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
-        
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var downloads = Path.Combine(userProfile, "Downloads");
-        if (Directory.Exists(downloads))
+
+        foreach (var drive in DriveInfo.GetDrives())
         {
-            var list = new List<string>(foldersToScan) { downloads };
-            foldersToScan = list.ToArray();
+            if (drive.IsReady && drive.DriveType == DriveType.Fixed)
+            {
+                var root = drive.RootDirectory.FullName;
+                if (!root.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
+                {
+                    foldersToScan.Add(root);
+                }
+            }
         }
+        
+        // Diagnostic log
+        var logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "WinlightIndexerLog.txt");
+        File.WriteAllLines(logPath, foldersToScan);
 
         foreach (var folder in foldersToScan)
         {
             if (Directory.Exists(folder))
             {
-                ScanDirectory(folder, results);
+                ScanDirectory(folder, results, true);
             }
         }
 
         return results;
     }
 
-    private void ScanDirectory(string dir, List<SearchResult> results)
+    private void ScanDirectory(string dir, List<SearchResult> results, bool isRoot = false)
     {
         try
         {
             var dirInfo = new DirectoryInfo(dir);
-            if (dirInfo.Attributes.HasFlag(FileAttributes.Hidden) || dirInfo.Attributes.HasFlag(FileAttributes.System))
+            if (!isRoot && (dirInfo.Attributes.HasFlag(FileAttributes.Hidden) || dirInfo.Attributes.HasFlag(FileAttributes.System)))
             {
                 return;
             }
@@ -62,7 +67,11 @@ public class FileIndexer
                 Path = dir,
                 TypeHint = "Folder"
             });
+        }
+        catch { return; }
 
+        try
+        {
             foreach (var file in Directory.EnumerateFiles(dir))
             {
                 var ext = Path.GetExtension(file);
@@ -70,7 +79,7 @@ public class FileIndexer
                 
                 if (ImageExtensions.Contains(ext)) typeHint = "Image";
                 else if (VideoExtensions.Contains(ext)) typeHint = "Video";
-                else if (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) continue; // Handled by AppIndexer if needed
+                else if (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
 
                 results.Add(new SearchResult
                 {
@@ -81,19 +90,16 @@ public class FileIndexer
                     TypeHint = typeHint
                 });
             }
+        }
+        catch { /* Ignore unreadable files */ }
 
+        try
+        {
             foreach (var subDir in Directory.EnumerateDirectories(dir))
             {
-                ScanDirectory(subDir, results);
+                ScanDirectory(subDir, results, false);
             }
         }
-        catch (UnauthorizedAccessException)
-        {
-            // Ignore
-        }
-        catch (Exception)
-        {
-            // Ignore other access errors
-        }
+        catch { /* Ignore unreadable subdirectories */ }
     }
 }

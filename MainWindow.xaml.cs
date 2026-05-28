@@ -294,12 +294,16 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         Results.Clear();
         if (!string.IsNullOrWhiteSpace(query))
         {
-            var filter = GetActiveFilter();
-            var searchResults = await _indexManager.SearchAsync(query, filter);
-            foreach (var result in searchResults)
+            try
             {
-                Results.Add(result);
+                var filter = GetActiveFilter();
+                var searchResults = await _indexManager.SearchAsync(query, filter);
+                foreach (var result in searchResults)
+                {
+                    Results.Add(result);
+                }
             }
+            catch { }
             
             if (Results.Count > 0)
             {
