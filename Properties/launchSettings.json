@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Winlight (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Winlight (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
