@@ -104,7 +104,7 @@ public class IndexManager
                 CASE WHEN i.Title LIKE @ExactQuery THEN 1 
                      WHEN i.Title LIKE @LikeQuery THEN 2
                      ELSE 3 END,
-                i.UsageCount DESC
+                rank - (i.UsageCount * 0.5) ASC
             LIMIT 20;
         ";
         
@@ -120,7 +120,7 @@ public class IndexManager
                     CASE WHEN i.Title LIKE @ExactQuery THEN 1 
                          WHEN i.Title LIKE @LikeQuery THEN 2
                          ELSE 3 END,
-                    i.UsageCount DESC
+                    rank - (i.UsageCount * 0.5) ASC
                 LIMIT 20;
             ";
         }
