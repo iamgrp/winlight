@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using Winlight.Models;
+using Serilog;
 
 namespace Winlight.Services;
 
@@ -109,7 +110,8 @@ public class FileIndexer
                 TypeHint = "Folder"
             });
         }
-        catch { return; }
+        catch (UnauthorizedAccessException) { return; }
+        catch (Exception ex) { Log.Warning(ex, "Failed to read directory info for {Dir}", dir); return; }
 
         try
         {
@@ -132,7 +134,8 @@ public class FileIndexer
                 });
             }
         }
-        catch { /* Ignore unreadable files */ }
+        catch (UnauthorizedAccessException) { /* Ignore unreadable files */ }
+        catch (Exception ex) { Log.Warning(ex, "Failed to enumerate files in {Dir}", dir); }
 
         try
         {
@@ -141,6 +144,7 @@ public class FileIndexer
                 ScanDirectory(subDir, results, false);
             }
         }
-        catch { /* Ignore unreadable subdirectories */ }
+        catch (UnauthorizedAccessException) { /* Ignore unreadable subdirectories */ }
+        catch (Exception ex) { Log.Warning(ex, "Failed to enumerate subdirectories in {Dir}", dir); }
     }
 }

@@ -38,6 +38,9 @@
                         <MenuFlyoutItem Text="Rebuild Index" Command="{x:Bind RebuildIndexCommand}" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Open Logs Folder" Command="{x:Bind OpenLogsCommand}" />
+                    <MenuFlyoutItem Text="Clear Logs" Command="{x:Bind ClearLogsCommand}" />
+                    <MenuFlyoutSeparator />
                     <MenuFlyoutItem Text="Exit" Command="{x:Bind ExitCommand}" />
                 </MenuFlyout>
             </tray:TaskbarIcon.ContextFlyout>

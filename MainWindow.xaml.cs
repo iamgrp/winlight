@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Serilog;
 using Winlight.Models;
 using Winlight.Services;
 using WinRT.Interop;
@@ -166,6 +167,8 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
     public ICommand ToggleStartupCommand { get; }
     public ICommand ToggleIndexingCommand { get; }
     public ICommand RebuildIndexCommand { get; }
+    public ICommand OpenLogsCommand { get; }
+    public ICommand ClearLogsCommand { get; }
     public ICommand ExitCommand { get; }
 
     private double GetDpiScale()
@@ -193,6 +196,18 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
 
     public MainWindow()
     {
+        var logFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Winlight", "Logs");
+        System.IO.Directory.CreateDirectory(logFolder);
+        
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .WriteTo.File(System.IO.Path.Combine(logFolder, "winlight-.log"), 
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 7)
+            .CreateLogger();
+
+        Log.Information("Winlight started");
+
         _hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
@@ -216,8 +231,24 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
         ToggleStartupCommand = new RelayCommand(() => RunAtStartup = !RunAtStartup);
         ToggleIndexingCommand = new RelayCommand(() => EnableBackgroundIndexing = !EnableBackgroundIndexing);
         RebuildIndexCommand = new RelayCommand(async () => await InitializeIndexAsync());
+        
+        OpenLogsCommand = new RelayCommand(() => {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Winlight", "Logs"), UseShellExecute = true }); } catch { }
+        });
+        
+        ClearLogsCommand = new RelayCommand(() => {
+            try { 
+                var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Winlight", "Logs");
+                foreach (var file in System.IO.Directory.GetFiles(folder, "*.log")) {
+                    try { System.IO.File.Delete(file); } catch { }
+                }
+            } catch { }
+        });
+
         ExitCommand = new RelayCommand(() => {
             TrayIcon?.Dispose();
+            Log.Information("Winlight exiting");
+            Log.CloseAndFlush();
             Application.Current.Exit();
         });
         
@@ -265,36 +296,46 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
             {
                 await InitializeIndexAsync();
         
-        if (_fileWatcher != null)
-        {
-            _fileWatcher.EnableRaisingEvents = _enableBackgroundIndexing;
-        }
-        UpdateStartupRegistry(_runAtStartup);
+                if (_fileWatcher != null)
+                {
+                    _fileWatcher.EnableRaisingEvents = _enableBackgroundIndexing;
+                }
+                UpdateStartupRegistry(_runAtStartup);
             }
         }
-        catch { }
+        catch (Exception ex) 
+        { 
+            Log.Error(ex, "Periodic reconciliation loop failed");
+        }
     }
 
     private async Task InitializeIndexAsync()
     {
-        _indexManager.Initialize();
-        
-        var apps = await Task.Run(() => _appIndexer.GetApps());
-        await _indexManager.InsertOrUpdateAsync(apps);
-
-        var files = await Task.Run(() => _fileIndexer.GetFilesAndFolders());
-        await _indexManager.InsertOrUpdateAsync(files);
-        
-        if (_fileWatcher == null)
+        try
         {
-            var dirs = new[] {
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-                System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
-            };
-            _fileWatcher = new FileWatcherService(_indexManager, dirs);
+            _indexManager.Initialize();
+            
+            var apps = await Task.Run(() => _appIndexer.GetApps());
+            await _indexManager.InsertOrUpdateAsync(apps);
+
+            var files = await Task.Run(() => _fileIndexer.GetFilesAndFolders());
+            await _indexManager.InsertOrUpdateAsync(files);
+            
+            if (_fileWatcher == null)
+            {
+                var dirs = new[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+                    System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+                };
+                _fileWatcher = new FileWatcherService(_indexManager, dirs);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to initialize index");
         }
     }
 
@@ -409,7 +450,10 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
                     Results.Add(result);
                 }
             }
-            catch { }
+            catch (Exception ex) 
+            { 
+                Log.Error(ex, "Search failed for query: {Query}", query);
+            }
             
             if (Results.Count > 0)
             {

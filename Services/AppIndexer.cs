@@ -45,6 +45,6 @@ public class AppIndexer
             }
         }
         catch (UnauthorizedAccessException) { }
-        catch (Exception) { }
+        catch (Exception ex) { Serilog.Log.Error(ex, "Failed to scan app directory: {Dir}", dir); }
     }
 }

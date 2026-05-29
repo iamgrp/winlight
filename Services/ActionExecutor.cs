@@ -15,7 +15,7 @@ public static class ActionExecutor
                 FileName = result.Path,
                 UseShellExecute = true
             };
-            try { Process.Start(psi); } catch { }
+            try { Process.Start(psi); } catch (System.Exception ex) { Serilog.Log.Error(ex, "Failed to execute path: {Path}", result.Path); }
         }
     }
 
@@ -29,7 +29,7 @@ public static class ActionExecutor
                 Arguments = $"/select,\"{result.Path}\"",
                 UseShellExecute = true
             };
-            try { Process.Start(psi); } catch { }
+            try { Process.Start(psi); } catch (System.Exception ex) { Serilog.Log.Error(ex, "Failed to reveal path in explorer: {Path}", result.Path); }
         }
     }
 
