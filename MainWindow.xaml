@@ -54,7 +54,7 @@
 
             <!-- Filter Buttons -->
             <StackPanel x:Name="FilterPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center">
-                <ToggleButton x:Name="FilterApps" Content="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="Apps" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterApps" Content="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="App" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
                 <ToggleButton x:Name="FilterFolders" Content="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Folders" Tag="Folder" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
                 <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
                 <ToggleButton x:Name="FilterFiles" Content="&#xE7C3;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files" Tag="File" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>

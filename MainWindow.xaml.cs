@@ -11,6 +11,7 @@ using WinRT.Interop;
 using WinRT;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
+using WinUIEx;
 
 namespace Winlight;
 
@@ -115,6 +116,7 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         }
 
         ApplyWindowBorderSettings();
+        this.AppWindow.IsShownInSwitchers = false;
 
         var scale = GetDpiScale();
         int initialWidth = (int)Math.Round(1024 * scale); // Wider to accommodate floating buttons
@@ -204,11 +206,13 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
     {
         if (this.AppWindow.IsVisible)
         {
-            this.AppWindow.Hide();
+            this.Hide();
         }
         else
         {
-            this.AppWindow.Show();
+            this.Show();
+            this.SetForegroundWindow();
+            this.BringToFront();
             this.Activate();
             SearchInput.Focus(FocusState.Programmatic);
             SearchInput.SelectAll();
@@ -340,7 +344,7 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
 
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
-            this.AppWindow.Hide();
+            this.Hide();
         }
         else if (e.Key == Windows.System.VirtualKey.Down && Results.Count > 0)
         {
@@ -354,7 +358,7 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
                 _ = _indexManager.IncrementUsageCountAsync(result.Id);
                 if (ctrlPressed) ActionExecutor.RevealInExplorer(result);
                 else ActionExecutor.Execute(result);
-                this.AppWindow.Hide();
+                this.Hide();
             }
         }
         else if (e.Key == Windows.System.VirtualKey.C && ctrlPressed)
@@ -372,7 +376,7 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         {
             _ = _indexManager.IncrementUsageCountAsync(result.Id);
             ActionExecutor.Execute(result);
-            this.AppWindow.Hide();
+            this.Hide();
         }
     }
     
@@ -380,7 +384,7 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            this.AppWindow.Hide();
+            this.Hide();
         }
         else
         {

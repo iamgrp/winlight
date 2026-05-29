@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -9,7 +9,7 @@
   IgnorableNamespaces="uap rescap systemai">
 
   <Identity
-    Name="ECB7681E-EDFD-4FCD-9F37-C97D7127FFEC"
+    Name="ECB7681E-EDFD-4FCD-9F37-C97D7127FFEE"
     Publisher="CN=AppPublisher"
     Version="1.0.0.0" />
 
