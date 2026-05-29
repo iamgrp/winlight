@@ -46,6 +46,47 @@ public class FileIndexer
             }
         }
 
+        // Explicitly add AppData folders so they are searchable, without recursively indexing all their cache/temp files
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var appDataRoot = Path.GetDirectoryName(localAppData);
+
+        if (!string.IsNullOrEmpty(appDataRoot) && Directory.Exists(appDataRoot))
+        {
+            results.Add(new SearchResult
+            {
+                Id = appDataRoot,
+                Title = "AppData",
+                Subtitle = appDataRoot,
+                Path = appDataRoot,
+                TypeHint = "Folder"
+            });
+        }
+
+        if (!string.IsNullOrEmpty(roamingAppData) && Directory.Exists(roamingAppData))
+        {
+            results.Add(new SearchResult
+            {
+                Id = roamingAppData,
+                Title = "Roaming",
+                Subtitle = roamingAppData,
+                Path = roamingAppData,
+                TypeHint = "Folder"
+            });
+        }
+
+        if (!string.IsNullOrEmpty(localAppData) && Directory.Exists(localAppData))
+        {
+            results.Add(new SearchResult
+            {
+                Id = localAppData,
+                Title = "Local",
+                Subtitle = localAppData,
+                Path = localAppData,
+                TypeHint = "Folder"
+            });
+        }
+
         return results;
     }
 

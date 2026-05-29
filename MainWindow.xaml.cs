@@ -35,18 +35,67 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private bool _runAtStartup = true;
+    private WinlightSettings _settings;
+
+    private bool _runAtStartup;
     public bool RunAtStartup
     {
         get => _runAtStartup;
-        set { if (_runAtStartup != value) { _runAtStartup = value; OnPropertyChanged(); } }
+        set { 
+            if (_runAtStartup != value) { 
+                _runAtStartup = value; 
+                if (_settings != null) {
+                    _settings.RunAtStartup = value;
+                    SettingsManager.SaveSettings(_settings);
+                }
+                UpdateStartupRegistry(value);
+                OnPropertyChanged(); 
+            } 
+        }
     }
 
-    private bool _enableBackgroundIndexing = true;
+    private bool _enableBackgroundIndexing;
     public bool EnableBackgroundIndexing
     {
         get => _enableBackgroundIndexing;
-        set { if (_enableBackgroundIndexing != value) { _enableBackgroundIndexing = value; OnPropertyChanged(); } }
+        set { 
+            if (_enableBackgroundIndexing != value) { 
+                _enableBackgroundIndexing = value; 
+                if (_settings != null) {
+                    _settings.EnableBackgroundIndexing = value;
+                    SettingsManager.SaveSettings(_settings);
+                }
+                if (_fileWatcher != null)
+                {
+                    _fileWatcher.EnableRaisingEvents = value;
+                }
+                OnPropertyChanged(); 
+            } 
+        }
+    }
+
+    private void UpdateStartupRegistry(bool enable)
+    {
+        try
+        {
+            var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+            if (key != null)
+            {
+                if (enable)
+                {
+                    string? exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+                    if (exePath != null && exePath.EndsWith("Winlight.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        key.SetValue("Winlight", exePath);
+                    }
+                }
+                else
+                {
+                    key.DeleteValue("Winlight", false);
+                }
+            }
+        }
+        catch { }
     }
 
     [DllImport("user32.dll")]
@@ -156,7 +205,13 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
             BaseScale = Math.Clamp((displayArea.WorkArea.Width / 1920.0) * 0.75, 0.4, 2.0);
         }
 
+        _settings = SettingsManager.LoadSettings();
+        _runAtStartup = _settings.RunAtStartup;
+        _enableBackgroundIndexing = _settings.EnableBackgroundIndexing;
+
         InitializeComponent();
+        
+        this.Activated += MainWindow_Activated;
 
         ToggleStartupCommand = new RelayCommand(() => RunAtStartup = !RunAtStartup);
         ToggleIndexingCommand = new RelayCommand(() => EnableBackgroundIndexing = !EnableBackgroundIndexing);
@@ -209,6 +264,12 @@ public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChange
             while (await _reconciliationTimer.WaitForNextTickAsync())
             {
                 await InitializeIndexAsync();
+        
+        if (_fileWatcher != null)
+        {
+            _fileWatcher.EnableRaisingEvents = _enableBackgroundIndexing;
+        }
+        UpdateStartupRegistry(_runAtStartup);
             }
         }
         catch { }

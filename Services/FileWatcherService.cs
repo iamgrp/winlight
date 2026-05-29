@@ -10,6 +10,17 @@ public class FileWatcherService : IDisposable
     private readonly IndexManager _indexManager;
     private readonly List<FileSystemWatcher> _watchers = new();
 
+    public bool EnableRaisingEvents
+    {
+        set
+        {
+            foreach (var watcher in _watchers)
+            {
+                watcher.EnableRaisingEvents = value;
+            }
+        }
+    }
+
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) 
     { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp" };
     
