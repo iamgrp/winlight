@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Winlight.Models;
@@ -12,11 +14,41 @@ using WinRT;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using WinUIEx;
+using System.Windows.Input;
 
 namespace Winlight;
 
-public sealed partial class MainWindow : WinUIEx.WindowEx
+public class RelayCommand : ICommand
 {
+    private Action _execute;
+    public RelayCommand(Action execute) { _execute = execute; }
+    public event EventHandler CanExecuteChanged;
+    public bool CanExecute(object parameter) => true;
+    public void Execute(object parameter) => _execute();
+}
+
+public sealed partial class MainWindow : WinUIEx.WindowEx, INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    private bool _runAtStartup = true;
+    public bool RunAtStartup
+    {
+        get => _runAtStartup;
+        set { if (_runAtStartup != value) { _runAtStartup = value; OnPropertyChanged(); } }
+    }
+
+    private bool _enableBackgroundIndexing = true;
+    public bool EnableBackgroundIndexing
+    {
+        get => _enableBackgroundIndexing;
+        set { if (_enableBackgroundIndexing != value) { _enableBackgroundIndexing = value; OnPropertyChanged(); } }
+    }
+
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
@@ -67,12 +99,25 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
 
     public ObservableCollection<SearchResult> Results { get; } = new ObservableCollection<SearchResult>();
     
+    public double BaseScale { get; private set; } = 1.0;
+    public double TopBarHeight => 64 * BaseScale;
+    public double SearchTextSize => 24 * BaseScale;
+    public double SearchIconSize => 24 * BaseScale;
+    public double FilterSize => 64 * BaseScale;
+    public double FilterIconSize => 18 * BaseScale;
+    public CornerRadius FilterCornerRadius => new CornerRadius(32 * BaseScale);
+    public CornerRadius SearchPillCornerRadius => new CornerRadius(32 * BaseScale);
+
     private readonly IndexManager _indexManager;
     private readonly AppIndexer _appIndexer;
     private readonly FileIndexer _fileIndexer;
     private FileWatcherService? _fileWatcher;
     private System.Threading.PeriodicTimer? _reconciliationTimer;
-    private SettingsWindow? _settingsWindow;
+
+    public ICommand ToggleStartupCommand { get; }
+    public ICommand ToggleIndexingCommand { get; }
+    public ICommand RebuildIndexCommand { get; }
+    public ICommand ExitCommand { get; }
 
     private double GetDpiScale()
     {
@@ -99,12 +144,27 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
 
     public MainWindow()
     {
-        InitializeComponent();
-        
         _hwnd = WindowNative.GetWindowHandle(this);
-        
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
+        
+        // Calculate BaseScale before InitializeComponent so x:Bind values are ready
+        var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
+        if (displayArea != null)
+        {
+            // Calculate scale based on screen width, reduced to keep the UI from becoming too large
+            BaseScale = Math.Clamp((displayArea.WorkArea.Width / 1920.0) * 0.75, 0.4, 2.0);
+        }
+
+        InitializeComponent();
+
+        ToggleStartupCommand = new RelayCommand(() => RunAtStartup = !RunAtStartup);
+        ToggleIndexingCommand = new RelayCommand(() => EnableBackgroundIndexing = !EnableBackgroundIndexing);
+        RebuildIndexCommand = new RelayCommand(async () => await InitializeIndexAsync());
+        ExitCommand = new RelayCommand(() => {
+            TrayIcon?.Dispose();
+            Application.Current.Exit();
+        });
         
         var presenter = appWindow.Presenter as OverlappedPresenter;
         if (presenter != null)
@@ -119,8 +179,8 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         this.AppWindow.IsShownInSwitchers = false;
 
         var scale = GetDpiScale();
-        int initialWidth = (int)Math.Round(1024 * scale); // Wider to accommodate floating buttons
-        int initialHeight = (int)Math.Round(112 * scale); // 64 height + 48 padding
+        int initialWidth = (int)Math.Round(1024 * BaseScale * scale); // Wider to accommodate floating buttons
+        int initialHeight = (int)Math.Round((TopBarHeight + (48 * BaseScale)) * scale); // Top bar + padding
         appWindow.ResizeClient(new SizeInt32(initialWidth, initialHeight));
         CenterWindow(appWindow);
 
@@ -272,28 +332,9 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         }
     }
 
-    private void OpenSettingsWindow()
-    {
-        if (_settingsWindow == null)
-        {
-            _settingsWindow = new SettingsWindow();
-            _settingsWindow.RebuildRequested += async (s, e) => { await InitializeIndexAsync(); };
-            _settingsWindow.Closed += (s, e) => { _settingsWindow = null; };
-        }
-        _settingsWindow.Activate();
-    }
-
     private async void SearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {
         var query = SearchInput.Text;
-        
-        if (query.Equals("/settings", StringComparison.OrdinalIgnoreCase))
-        {
-            SearchInput.Text = "";
-            this.AppWindow.Hide();
-            OpenSettingsWindow();
-            return;
-        }
 
         Results.Clear();
         if (!string.IsNullOrWhiteSpace(query))
@@ -313,18 +354,18 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
             {
                 ResultsContainer.Visibility = Visibility.Visible;
                 ResultsList.SelectedIndex = 0;
-                ResizeWindow(1024, 600); 
+                ResizeWindow((int)(1024 * BaseScale), (int)(600 * BaseScale)); 
             }
             else
             {
                 ResultsContainer.Visibility = Visibility.Collapsed;
-                ResizeWindow(1024, 112);
+                ResizeWindow((int)(1024 * BaseScale), (int)(TopBarHeight + 48 * BaseScale));
             }
         }
         else
         {
             ResultsContainer.Visibility = Visibility.Collapsed;
-            ResizeWindow(1024, 112);
+            ResizeWindow((int)(1024 * BaseScale), (int)(TopBarHeight + 48 * BaseScale));
         }
     }
 

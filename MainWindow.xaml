@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:winuiex="using:WinUIEx"
     xmlns:models="using:Winlight.Models"
+    xmlns:tray="using:H.NotifyIcon"
     Title="Winlight"
     mc:Ignorable="d"
     Closed="Window_Closed"
@@ -24,24 +25,41 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+
+        <tray:TaskbarIcon x:Name="TrayIcon"
+                          ToolTipText="Winlight"
+                          IconSource="/Assets/AppIcon.ico">
+            <tray:TaskbarIcon.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutSubItem Text="Settings">
+                        <ToggleMenuFlyoutItem Text="Run at startup" IsChecked="{x:Bind RunAtStartup, Mode=OneWay}" Command="{x:Bind ToggleStartupCommand}" />
+                        <ToggleMenuFlyoutItem Text="Enable Background Indexing" IsChecked="{x:Bind EnableBackgroundIndexing, Mode=OneWay}" Command="{x:Bind ToggleIndexingCommand}" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Rebuild Index" Command="{x:Bind RebuildIndexCommand}" />
+                    </MenuFlyoutSubItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Exit" Command="{x:Bind ExitCommand}" />
+                </MenuFlyout>
+            </tray:TaskbarIcon.ContextFlyout>
+        </tray:TaskbarIcon>
         
         <!-- Top Bar with Pill and Buttons -->
-        <Grid Grid.Row="0" Height="64" Background="Transparent">
+        <Grid Grid.Row="0" Height="{x:Bind TopBarHeight}" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             
             <!-- Search Pill -->
-            <Border Grid.Column="0" CornerRadius="32" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF">
+            <Border Grid.Column="0" CornerRadius="{x:Bind SearchPillCornerRadius}" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF">
                 <Grid Padding="24,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     
-                    <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE71E;" FontSize="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
-                    <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Spotlight Search" FontSize="24" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
+                    <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE71E;" FontSize="{x:Bind SearchIconSize}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
+                    <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Spotlight Search" FontSize="{x:Bind SearchTextSize}" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -54,10 +72,10 @@
 
             <!-- Filter Buttons -->
             <StackPanel x:Name="FilterPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center">
-                <ToggleButton x:Name="FilterApps" Content="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="App" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterFolders" Content="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Folders" Tag="Folder" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterFiles" Content="&#xE7C3;" FontFamily="Segoe Fluent Icons" FontSize="18" CornerRadius="32" Width="64" Height="64" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files" Tag="File" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterApps" Content="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="App" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterFolders" Content="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Folders" Tag="Folder" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterFiles" Content="&#xE7C3;" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files" Tag="File" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
             </StackPanel>
         </Grid>
         
