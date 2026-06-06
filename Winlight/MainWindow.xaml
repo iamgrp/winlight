@@ -15,7 +15,7 @@
     IsResizable="False"
     IsMaximizable="False"
     IsMinimizable="False">
-    
+
     <winuiex:WindowEx.SystemBackdrop>
         <winuiex:TransparentTintBackdrop TintColor="Transparent" />
     </winuiex:WindowEx.SystemBackdrop>
@@ -53,14 +53,14 @@
                 </MenuFlyout>
             </tray:TaskbarIcon.ContextFlyout>
         </tray:TaskbarIcon>
-        
+
         <!-- Top Bar with Pill and Buttons -->
         <Grid Grid.Row="0" Height="{x:Bind TopBarHeight}" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            
+
             <!-- Search Pill -->
             <Border Grid.Column="0" CornerRadius="{x:Bind SearchPillCornerRadius}" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF">
                 <Grid Padding="24,0">
@@ -68,9 +68,9 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    
+
                     <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE71E;" FontSize="{x:Bind SearchIconSize}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
-                    <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Spotlight Search" AutomationProperties.Name="Search query" FontSize="{x:Bind SearchTextSize}" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
+                    <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Winlight Search" AutomationProperties.Name="Search query" FontSize="{x:Bind SearchTextSize}" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -89,7 +89,7 @@
                 <ToggleButton x:Name="FilterVideos" Content="&#xE714;" AutomationProperties.Name="Filter videos" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Videos" Tag="Video" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
             </StackPanel>
         </Grid>
-        
+
         <!-- Results Container -->
         <Border x:Name="ResultsContainer" Grid.Row="1" Margin="0,16,0,0" CornerRadius="16" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF" Visibility="Collapsed">
             <ListView x:Name="ResultsList" AutomationProperties.Name="Search results" Margin="8" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="ResultsList_ItemClick" KeyDown="ResultsList_KeyDown" ShowsScrollingPlaceholders="False">
