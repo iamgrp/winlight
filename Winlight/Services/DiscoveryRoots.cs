@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-
 namespace Winlight.Services;
 
 public static class DiscoveryRoots
@@ -26,21 +21,16 @@ public static class DiscoveryRoots
     public static IReadOnlyList<string> GetAggressiveRoots() => GetDefaultRoots();
 
     public static IReadOnlyList<string> GetConfiguredRoots(WinlightSettings settings)
-    {
-        if (settings.UseCustomIndexedLocations)
-        {
-            return NormalizeAndDeduplicate(settings.IndexedLocations);
-        }
-
-        return GetDefaultRoots();
-    }
+        => settings.UseCustomIndexedLocations
+            ? NormalizeAndDeduplicate(settings.IndexedLocations)
+            : GetDefaultRoots();
 
     public static IReadOnlyList<string> NormalizeAndDeduplicate(IEnumerable<string> roots)
     {
         var normalized = roots
             .Where(root => !string.IsNullOrWhiteSpace(root))
             .Select(NormalizeRoot)
-            .Where(root => Directory.Exists(root))
+            .Where(Directory.Exists)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(root => root.Length)
             .ToList();
@@ -61,12 +51,10 @@ public static class DiscoveryRoots
     {
         var fullPath = Path.GetFullPath(path);
         var root = Path.GetPathRoot(fullPath) ?? fullPath;
-        if (string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase))
-        {
-            return root;
-        }
 
-        return fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase)
+            ? root
+            : fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
     private static bool IsSameOrNested(string path, string possibleParent)

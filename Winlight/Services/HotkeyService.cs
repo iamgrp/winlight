@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 using Serilog;
 
@@ -20,10 +19,7 @@ public sealed class HotkeyService : IHotkeyService
     private bool _hotkeyRegistered;
     private bool _subclassInstalled;
 
-    public HotkeyService()
-    {
-        _subclassDelegate = WindowSubClass;
-    }
+    public HotkeyService() => _subclassDelegate = WindowSubClass;
 
     public bool RegisterHotkey(IntPtr hwnd, string gesture, Action callback)
     {

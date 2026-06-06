@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using System.Text;
 
 namespace Winlight.Services;
@@ -51,18 +49,12 @@ public static class SearchText
     }
 
     public static string BuildAcronym(string value)
-    {
-        return string.Concat(Tokenize(Normalize(value)).Select(token => token[0]));
-    }
+        => string.Concat(Tokenize(Normalize(value)).Select(token => token[0]));
 
-    public static string[] Tokenize(string normalizedValue)
-    {
-        return normalizedValue
+    public static string[] Tokenize(string normalizedValue) =>
+        normalizedValue
             .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    }
 
     public static bool IsSimpleFtsQuery(string query)
-    {
-        return query.All(character => char.IsLetterOrDigit(character) || char.IsWhiteSpace(character));
-    }
+        => query.All(character => char.IsLetterOrDigit(character) || char.IsWhiteSpace(character));
 }

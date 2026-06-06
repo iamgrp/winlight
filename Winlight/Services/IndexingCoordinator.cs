@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Serilog;
 using Winlight.Models;
 
@@ -19,13 +14,11 @@ public interface IIndexingCoordinator : IDisposable
     Task RebuildIndexAsync(bool isAutomatic = true, CancellationToken cancellationToken = default);
 }
 
-public sealed class IndexingCoordinator : IIndexingCoordinator
+public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer appIndexer, FileIndexer fileIndexer)
+    : IIndexingCoordinator
 {
     private const int IndexBatchSize = 500;
 
-    private readonly IndexManager _indexManager;
-    private readonly AppIndexer _appIndexer;
-    private readonly FileIndexer _fileIndexer;
     private readonly SemaphoreSlim _indexingSemaphore = new(1, 1);
     private FileWatcherService? _fileWatcher;
     private PeriodicTimer? _reconciliationTimer;
@@ -33,17 +26,7 @@ public sealed class IndexingCoordinator : IIndexingCoordinator
     private bool _automaticIndexingEnabled;
     private bool _disposed;
 
-    public IndexingCoordinator(IndexManager indexManager, AppIndexer appIndexer, FileIndexer fileIndexer)
-    {
-        _indexManager = indexManager;
-        _appIndexer = appIndexer;
-        _fileIndexer = fileIndexer;
-    }
-
-    public void InitializeSchema()
-    {
-        _indexManager.Initialize();
-    }
+    public void InitializeSchema() => indexManager.Initialize();
 
     public async Task StartAutomaticIndexingAsync()
     {
@@ -101,17 +84,17 @@ public sealed class IndexingCoordinator : IIndexingCoordinator
         try
         {
             activeCancellationToken.ThrowIfCancellationRequested();
-            _indexManager.Initialize();
+            indexManager.Initialize();
 
-            var scanId = _indexManager.BeginScan();
-            var apps = await Task.Run(() => _appIndexer.GetApps().ToList(), activeCancellationToken);
+            var scanId = indexManager.BeginScan();
+            var apps = await Task.Run(() => appIndexer.GetApps().ToList(), activeCancellationToken);
             await InsertBatchAsync(apps, scanId, activeCancellationToken);
 
             await Task.Run(
-                async () => await InsertStreamingBatchesAsync(_fileIndexer.EnumerateFilesAndFolders(), scanId, activeCancellationToken),
+                async () => await InsertStreamingBatchesAsync(fileIndexer.EnumerateFilesAndFolders(), scanId, activeCancellationToken),
                 activeCancellationToken);
 
-            var pruned = await _indexManager.PruneMissingFromScanAsync(scanId);
+            var pruned = await indexManager.PruneMissingFromScanAsync(scanId);
             Log.Information("Index rebuild completed. ScanId={ScanId}; Pruned={Pruned}", scanId, pruned);
 
             EnsureFileWatcher(recreate: true);
@@ -211,7 +194,7 @@ public sealed class IndexingCoordinator : IIndexingCoordinator
     private Task InsertBatchAsync(List<SearchResult> batch, string scanId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return _indexManager.InsertOrUpdateAsync(batch, scanId);
+        return indexManager.InsertOrUpdateAsync(batch, scanId);
     }
 
     private void EnsureFileWatcher(bool recreate = false)
@@ -233,6 +216,6 @@ public sealed class IndexingCoordinator : IIndexingCoordinator
             return;
         }
 
-        _fileWatcher = new FileWatcherService(_indexManager, _fileIndexer.GetIndexRoots(), () => _ = RebuildIndexAsync(isAutomatic: true, CancellationToken.None));
+        _fileWatcher = new FileWatcherService(indexManager, fileIndexer.GetIndexRoots(), () => _ = RebuildIndexAsync(isAutomatic: true, CancellationToken.None));
     }
 }

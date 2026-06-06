@@ -29,9 +29,8 @@ public sealed class AppServices
 
     public IWindowChromeService CreateWindowChromeService() => new WindowChromeService();
 
-    public MainViewModel CreateMainViewModel()
-    {
-        return new MainViewModel(
+    public MainViewModel CreateMainViewModel() =>
+        new(
             _settingsStore,
             _startupRegistrationService,
             new IndexingCoordinator(IndexManager, _appIndexer, _fileIndexer),
@@ -39,17 +38,16 @@ public sealed class AppServices
             _logFileService,
             new ActionExecutor(),
             ExitApplication);
-    }
 
     public static void ConfigureLogging()
     {
         var logService = new LogFileService();
-        System.IO.Directory.CreateDirectory(logService.LogFolder);
+        Directory.CreateDirectory(logService.LogFolder);
 
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Information()
             .WriteTo.File(
-                System.IO.Path.Combine(logService.LogFolder, "winlight-.log"),
+                Path.Combine(logService.LogFolder, "winlight-.log"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 7)
             .CreateLogger();

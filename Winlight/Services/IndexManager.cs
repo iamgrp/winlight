@@ -1,10 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Dapper;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using Serilog;
 using Winlight.Models;
 
@@ -61,9 +56,9 @@ public class IndexManager
             return;
         }
 
-        using var connection = new SqliteConnection(_connectionString);
+        await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        using var transaction = connection.BeginTransaction();
+        await using var transaction = connection.BeginTransaction();
 
         const string sql = @"
             INSERT INTO Items (
@@ -118,7 +113,7 @@ public class IndexManager
 
         while (true)
         {
-            using var connection = new SqliteConnection(_connectionString);
+            await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var candidates = (await connection.QueryAsync<SearchResult>(@"
                 SELECT Id, Path
@@ -146,7 +141,7 @@ public class IndexManager
                 }
             }
 
-            using var transaction = connection.BeginTransaction();
+            await using var transaction = connection.BeginTransaction();
             if (missingIds.Count > 0)
             {
                 removed += await connection.ExecuteAsync("DELETE FROM Items WHERE Id IN @Ids;", new { Ids = missingIds }, transaction);
@@ -165,7 +160,7 @@ public class IndexManager
     {
         if (string.IsNullOrWhiteSpace(query))
         {
-            return new List<SearchResult>();
+            return [];
         }
 
         try
@@ -195,7 +190,7 @@ public class IndexManager
 
     public async Task IncrementUsageCountAsync(string id)
     {
-        using var connection = new SqliteConnection(_connectionString);
+        await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         const string sql = @"
@@ -210,14 +205,14 @@ public class IndexManager
 
     public async Task DeleteAsync(string id)
     {
-        using var connection = new SqliteConnection(_connectionString);
+        await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         await connection.ExecuteAsync("DELETE FROM Items WHERE Id = @Id;", new { Id = id });
     }
 
     public async Task DeleteTreeAsync(string path)
     {
-        using var connection = new SqliteConnection(_connectionString);
+        await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         var prefix = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -235,7 +230,7 @@ public class IndexManager
 
     private async Task<List<SearchResult>> QueryCandidatesAsync(string query, string filter)
     {
-        using var connection = new SqliteConnection(_connectionString);
+        await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         var normalizedQuery = SearchText.Normalize(query);

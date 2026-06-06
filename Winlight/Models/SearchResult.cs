@@ -23,6 +23,4 @@ public class SearchCandidate : IndexedItem
     public int Score { get; set; }
 }
 
-public class SearchResult : SearchCandidate
-{
-}
+public class SearchResult : SearchCandidate;

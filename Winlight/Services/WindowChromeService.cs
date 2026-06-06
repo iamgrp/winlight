@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 
 namespace Winlight.Services;
@@ -54,15 +53,9 @@ public sealed class WindowChromeService : IWindowChromeService
         DwmSetWindowAttribute(hwnd, DwmwaVisibleFrameBorderThickness, ref borderThickness, sizeof(int));
     }
 
-    public void Hide(IntPtr hwnd)
-    {
-        ShowWindow(hwnd, SwHide);
-    }
+    public void Hide(IntPtr hwnd) => ShowWindow(hwnd, SwHide);
 
-    public void Show(IntPtr hwnd)
-    {
-        ShowWindow(hwnd, SwShow);
-    }
+    public void Show(IntPtr hwnd) => ShowWindow(hwnd, SwShow);
 
     public void BringToForeground(IntPtr hwnd)
     {

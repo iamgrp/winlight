@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-using System.Collections.Generic;
 using Winlight.Models;
 
 namespace Winlight.Services;
@@ -10,7 +7,7 @@ public class AppIndexer
     public IEnumerable<SearchResult> GetApps()
     {
         var apps = new List<SearchResult>();
-        
+
         var userStartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs");
         var systemStartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\Start Menu\Programs");
 
@@ -20,7 +17,7 @@ public class AppIndexer
         return apps;
     }
 
-    private void ScanDirectory(string dir, List<SearchResult> apps)
+    private static void ScanDirectory(string dir, List<SearchResult> apps)
     {
         try
         {
@@ -47,7 +44,10 @@ public class AppIndexer
                 ScanDirectory(subDir, apps);
             }
         }
-        catch (UnauthorizedAccessException) { }
+        catch (UnauthorizedAccessException ex)
+        {
+            Serilog.Log.Warning(ex, "Failed to scan app directory: {Dir}", dir);
+        }
         catch (Exception ex) { Serilog.Log.Error(ex, "Failed to scan app directory: {Dir}", dir); }
     }
 }

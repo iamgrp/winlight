@@ -1,9 +1,4 @@
-using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using Serilog;
 using Winlight.Models;
 
@@ -17,7 +12,7 @@ public class FileWatcherService : IDisposable
     private readonly IndexManager _indexManager;
     private readonly FileIndexer _fileIndexer = new();
     private readonly Action? _requestReconciliation;
-    private readonly List<FileSystemWatcher> _watchers = new();
+    private readonly List<FileSystemWatcher> _watchers = [];
     private readonly ConcurrentQueue<FileChange> _pendingChanges = new();
     private readonly SemaphoreSlim _processLock = new(1, 1);
     private readonly Timer _debounceTimer;
@@ -42,36 +37,34 @@ public class FileWatcherService : IDisposable
 
         foreach (var dir in DiscoveryRoots.NormalizeAndDeduplicate(directoriesToWatch))
         {
-            if (Directory.Exists(dir))
+            if (!Directory.Exists(dir))
             {
-                var watcher = new FileSystemWatcher(dir)
-                {
-                    IncludeSubdirectories = true,
-                    InternalBufferSize = 64 * 1024,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size
-                };
-
-                watcher.Created += OnCreatedOrChanged;
-                watcher.Changed += OnCreatedOrChanged;
-                watcher.Deleted += OnDeleted;
-                watcher.Renamed += OnRenamed;
-                watcher.Error += OnError;
-
-                watcher.EnableRaisingEvents = true;
-                _watchers.Add(watcher);
+                continue;
             }
+
+            var watcher = new FileSystemWatcher(dir)
+            {
+                IncludeSubdirectories = true,
+                InternalBufferSize = 64 * 1024,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size
+            };
+
+            watcher.Created += OnCreatedOrChanged;
+            watcher.Changed += OnCreatedOrChanged;
+            watcher.Deleted += OnDeleted;
+            watcher.Renamed += OnRenamed;
+            watcher.Error += OnError;
+
+            watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
         }
     }
 
     private void OnCreatedOrChanged(object sender, FileSystemEventArgs e)
-    {
-        QueueChange(new FileChange(e.FullPath, FileChangeKind.Upsert));
-    }
+        => QueueChange(new FileChange(e.FullPath, FileChangeKind.Upsert));
 
     private void OnDeleted(object sender, FileSystemEventArgs e)
-    {
-        QueueChange(new FileChange(e.FullPath, FileChangeKind.Delete));
-    }
+        => QueueChange(new FileChange(e.FullPath, FileChangeKind.Delete));
 
     private void OnRenamed(object sender, RenamedEventArgs e)
     {
@@ -160,7 +153,7 @@ public class FileWatcherService : IDisposable
         var result = IndexedItemFactory.Create(path);
         if (result != null)
         {
-            await _indexManager.InsertOrUpdateAsync(new[] { result });
+            await _indexManager.InsertOrUpdateAsync([result]);
         }
         else if (!File.Exists(path))
         {

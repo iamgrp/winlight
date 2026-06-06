@@ -1,27 +1,17 @@
-using System;
-using System.Threading.Tasks;
 using System.Windows.Input;
 using Serilog;
 
 namespace Winlight.Infrastructure;
 
-public sealed class AsyncRelayCommand : ICommand
+public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canExecute = null) : ICommand
 {
-    private readonly Func<Task> _executeAsync;
-    private readonly Func<bool>? _canExecute;
     private bool _isExecuting;
-
-    public AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canExecute = null)
-    {
-        _executeAsync = executeAsync;
-        _canExecute = canExecute;
-    }
 
     public event EventHandler? CanExecuteChanged;
 
     public bool CanExecute(object? parameter)
     {
-        return !_isExecuting && (_canExecute?.Invoke() ?? true);
+        return !_isExecuting && (canExecute?.Invoke() ?? true);
     }
 
     public async void Execute(object? parameter)
@@ -35,7 +25,7 @@ public sealed class AsyncRelayCommand : ICommand
         NotifyCanExecuteChanged();
         try
         {
-            await _executeAsync();
+            await executeAsync();
         }
         catch (Exception ex)
         {
@@ -48,8 +38,5 @@ public sealed class AsyncRelayCommand : ICommand
         }
     }
 
-    public void NotifyCanExecuteChanged()
-    {
-        CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-    }
+    public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }

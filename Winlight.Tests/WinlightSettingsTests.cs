@@ -1,4 +1,3 @@
-using Winlight;
 using Winlight.Services;
 using Xunit;
 

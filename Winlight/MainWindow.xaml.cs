@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Linq;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -88,13 +86,15 @@ public sealed partial class MainWindow : WindowEx
     private void CenterWindow(AppWindow appWindow)
     {
         var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
-        if (displayArea != null)
+        if (displayArea == null)
         {
-            var center = new PointInt32(
-                displayArea.WorkArea.X + (displayArea.WorkArea.Width - appWindow.Size.Width) / 2,
-                displayArea.WorkArea.Y + (displayArea.WorkArea.Height - appWindow.Size.Height) / 3);
-            appWindow.Move(center);
+            return;
         }
+
+        var center = new PointInt32(
+            displayArea.WorkArea.X + (displayArea.WorkArea.Width - appWindow.Size.Width) / 2,
+            displayArea.WorkArea.Y + (displayArea.WorkArea.Height - appWindow.Size.Height) / 3);
+        appWindow.Move(center);
     }
 
     private void ToggleVisibility()
@@ -127,9 +127,7 @@ public sealed partial class MainWindow : WindowEx
     }
 
     private bool RegisterLauncherHotkey(string gesture)
-    {
-        return _hotkeyService.RegisterHotkey(_hwnd, gesture, () => DispatcherQueue.TryEnqueue(ToggleVisibility));
-    }
+        => _hotkeyService.RegisterHotkey(_hwnd, gesture, () => DispatcherQueue.TryEnqueue(ToggleVisibility));
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
@@ -148,7 +146,7 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
-    private async System.Threading.Tasks.Task ShowFirstRunDialogAsync()
+    private async Task ShowFirstRunDialogAsync()
     {
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
@@ -182,19 +180,15 @@ public sealed partial class MainWindow : WindowEx
     }
 
     private async void IndexedFolders_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowIndexedFoldersDialogAsync();
-    }
+        => await ShowIndexedFoldersDialogAsync();
 
     private async void LauncherHotkey_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowLauncherHotkeyDialogAsync();
-    }
+        => await ShowLauncherHotkeyDialogAsync();
 
-    private async System.Threading.Tasks.Task ShowLauncherHotkeyDialogAsync()
+    private async Task ShowLauncherHotkeyDialogAsync()
     {
         var currentHotkey = ViewModel.LauncherHotkey;
-        var options = ViewModel.SupportedHotkeys;
+        var options = MainViewModel.SupportedHotkeys;
         var comboBox = new ComboBox
         {
             ItemsSource = options,
@@ -238,7 +232,7 @@ public sealed partial class MainWindow : WindowEx
         await ShowHotkeyRegistrationFailedDialogAsync(selectedHotkey.DisplayName);
     }
 
-    private async System.Threading.Tasks.Task ShowHotkeyRegistrationFailedDialogAsync(string displayName)
+    private async Task ShowHotkeyRegistrationFailedDialogAsync(string displayName)
     {
         var dialog = new ContentDialog
         {
@@ -251,7 +245,7 @@ public sealed partial class MainWindow : WindowEx
         await dialog.ShowAsync();
     }
 
-    private async System.Threading.Tasks.Task ShowIndexedFoldersDialogAsync()
+    private async Task ShowIndexedFoldersDialogAsync()
     {
         var locations = new ObservableCollection<string>(ViewModel.GetIndexedLocations());
         var useDefaults = !ViewModel.UsesCustomIndexedLocations;
@@ -327,7 +321,7 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
-    private async System.Threading.Tasks.Task<string?> PickIndexedFolderPathAsync()
+    private async Task<string?> PickIndexedFolderPathAsync()
     {
         var picker = new FolderPicker
         {
@@ -416,7 +410,7 @@ public sealed partial class MainWindow : WindowEx
         await UpdateSearchAsync();
     }
 
-    private async System.Threading.Tasks.Task UpdateSearchAsync()
+    private async Task UpdateSearchAsync()
     {
         var applied = await ViewModel.SearchAsync(SearchInput.Text, GetActiveFilter());
         if (!applied)
@@ -437,15 +431,9 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
-    private void SearchInput_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        HandleKeyDown(e);
-    }
+    private void SearchInput_KeyDown(object sender, KeyRoutedEventArgs e) => HandleKeyDown(e);
 
-    private void ResultsList_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        HandleKeyDown(e);
-    }
+    private void ResultsList_KeyDown(object sender, KeyRoutedEventArgs e) => HandleKeyDown(e);
 
     private void HandleKeyDown(KeyRoutedEventArgs e)
     {
@@ -502,7 +490,7 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
-    private async System.Threading.Tasks.Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)
+    private async Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)
     {
         await ViewModel.ExecuteAsync(result, revealInExplorer);
         _windowChromeService.Hide(_hwnd);

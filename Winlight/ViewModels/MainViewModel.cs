@@ -1,11 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Input;
 using Serilog;
 using Winlight.Infrastructure;
@@ -20,10 +15,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IStartupRegistrationService _startupRegistrationService;
     private readonly IIndexingCoordinator _indexingCoordinator;
     private readonly IndexManager _indexManager;
-    private readonly ILogFileService _logFileService;
     private readonly ISearchResultActionService _actionService;
-    private readonly Action _exitApplication;
-    private WinlightSettings _settings;
+    private readonly WinlightSettings _settings;
     private bool _runAtStartup;
     private bool _enableBackgroundIndexing;
     private int _searchVersion;
@@ -41,9 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _startupRegistrationService = startupRegistrationService;
         _indexingCoordinator = indexingCoordinator;
         _indexManager = indexManager;
-        _logFileService = logFileService;
         _actionService = actionService;
-        _exitApplication = exitApplication;
         _settings = _settingsStore.Load();
         _runAtStartup = _settings.RunAtStartup;
         _enableBackgroundIndexing = _settings.EnableBackgroundIndexing;
@@ -51,9 +42,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleStartupCommand = new RelayCommand(() => RunAtStartup = !RunAtStartup);
         ToggleIndexingCommand = new RelayCommand(() => EnableBackgroundIndexing = !EnableBackgroundIndexing);
         RebuildIndexCommand = new AsyncRelayCommand(() => _indexingCoordinator.RebuildIndexAsync(isAutomatic: false, CancellationToken.None));
-        OpenLogsCommand = new RelayCommand(_logFileService.OpenLogsFolder);
-        ClearLogsCommand = new RelayCommand(_logFileService.ClearLogs);
-        ExitCommand = new RelayCommand(_exitApplication);
+        OpenLogsCommand = new RelayCommand(logFileService.OpenLogsFolder);
+        ClearLogsCommand = new RelayCommand(logFileService.ClearLogs);
+        ExitCommand = new RelayCommand(exitApplication);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -63,7 +54,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool RunAtStartup
     {
         get => _runAtStartup;
-        set
+        private set
         {
             if (_runAtStartup == value)
             {
@@ -81,7 +72,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool EnableBackgroundIndexing
     {
         get => _enableBackgroundIndexing;
-        set
+        private set
         {
             if (_enableBackgroundIndexing == value)
             {
@@ -110,12 +101,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string LauncherHotkey => HotkeyGesture.Normalize(_settings.LauncherHotkey).Gesture;
 
-    public IReadOnlyList<HotkeyOption> SupportedHotkeys => HotkeyGesture.SupportedOptions;
+    public static IReadOnlyList<HotkeyOption> SupportedHotkeys => HotkeyGesture.SupportedOptions;
 
-    public IReadOnlyList<string> GetIndexedLocations()
-    {
-        return DiscoveryRoots.GetConfiguredRoots(_settings);
-    }
+    public IReadOnlyList<string> GetIndexedLocations() => DiscoveryRoots.GetConfiguredRoots(_settings);
 
     public ICommand ToggleStartupCommand { get; }
 

@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 namespace Winlight.Services;
 
 public sealed record HotkeyOption(string Gesture, string DisplayName, uint Modifiers, uint VirtualKey)
@@ -30,14 +26,10 @@ public static class HotkeyGesture
         new HotkeyOption("Alt+Q", "Alt + Q", ModAlt, VkQ)
     };
 
-    public static HotkeyOption Normalize(string? gesture)
-    {
-        return SupportedOptions.FirstOrDefault(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase))
-            ?? SupportedOptions[0];
-    }
+    public static HotkeyOption Normalize(string? gesture) =>
+        SupportedOptions.FirstOrDefault(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase))
+        ?? SupportedOptions[0];
 
     public static bool IsSupported(string? gesture)
-    {
-        return SupportedOptions.Any(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase));
-    }
+        => SupportedOptions.Any(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase));
 }

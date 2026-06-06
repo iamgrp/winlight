@@ -1,42 +1,31 @@
-using System;
-using System.IO;
-using System.Collections.Generic;
 using Winlight.Models;
 using Serilog;
 
 namespace Winlight.Services;
 
-public class FileIndexer
+public class FileIndexer(ISettingsStore? settingsStore = null)
 {
-    private readonly ISettingsStore? _settingsStore;
-
-    public FileIndexer(ISettingsStore? settingsStore = null)
-    {
-        _settingsStore = settingsStore;
-    }
-
     public IReadOnlyList<string> GetIndexRoots()
     {
-        return _settingsStore == null
+        return settingsStore == null
             ? DiscoveryRoots.GetDefaultRoots()
-            : DiscoveryRoots.GetConfiguredRoots(_settingsStore.Load());
+            : DiscoveryRoots.GetConfiguredRoots(settingsStore.Load());
     }
 
-    public IEnumerable<SearchResult> GetFilesAndFolders()
-    {
-        return EnumerateFilesAndFolders();
-    }
+    public IEnumerable<SearchResult> GetFilesAndFolders() => EnumerateFilesAndFolders();
 
     public IEnumerable<SearchResult> EnumerateFilesAndFolders()
     {
         foreach (var folder in GetIndexRoots())
         {
-            if (Directory.Exists(folder))
+            if (!Directory.Exists(folder))
             {
-                foreach (var item in EnumerateDirectory(folder, true))
-                {
-                    yield return item;
-                }
+                continue;
+            }
+
+            foreach (var item in EnumerateDirectory(folder, true))
+            {
+                yield return item;
             }
         }
     }
@@ -82,12 +71,12 @@ public class FileIndexer
             }
             catch (UnauthorizedAccessException)
             {
-                files = Array.Empty<string>();
+                files = [];
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Failed to enumerate files in {Dir}", dir);
-                files = Array.Empty<string>();
+                files = [];
             }
 
             foreach (var file in files)
@@ -106,12 +95,12 @@ public class FileIndexer
             }
             catch (UnauthorizedAccessException)
             {
-                subDirectories = Array.Empty<string>();
+                subDirectories = [];
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Failed to enumerate subdirectories in {Dir}", dir);
-                subDirectories = Array.Empty<string>();
+                subDirectories = [];
             }
 
             foreach (var subDirectory in subDirectories)

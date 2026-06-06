@@ -16,7 +16,7 @@ public partial class App : Application
         Log.Information("Winlight started");
     }
 
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _window = new MainWindow(
             _services.CreateMainViewModel(),
