@@ -30,6 +30,4 @@ public static class HotkeyGesture
         SupportedOptions.FirstOrDefault(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase))
         ?? SupportedOptions[0];
 
-    public static bool IsSupported(string? gesture)
-        => SupportedOptions.Any(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase));
 }

@@ -11,7 +11,7 @@ internal static class SearchRanker
         var acronym = string.IsNullOrEmpty(result.Acronym) ? SearchText.BuildAcronym(result.Title) : result.Acronym;
         var trimmedRawQuery = rawQuery.Trim();
 
-        if (trimmedRawQuery.Any(character => !char.IsLetterOrDigit(character) && !char.IsWhiteSpace(character))
+        if (SearchText.ContainsFtsSpecialCharacter(trimmedRawQuery)
             && !result.Title.Contains(trimmedRawQuery, StringComparison.OrdinalIgnoreCase)
             && !result.Path.Contains(trimmedRawQuery, StringComparison.OrdinalIgnoreCase))
         {
@@ -35,7 +35,7 @@ internal static class SearchRanker
             score += 700;
         }
 
-        if (acronym.StartsWith(normalizedQuery.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal))
+        if (acronym.StartsWith(SearchText.RemoveSpaces(normalizedQuery), StringComparison.Ordinal))
         {
             score += 520;
         }
@@ -54,11 +54,10 @@ internal static class SearchRanker
             score += 230;
         }
 
-        var compactQuery = normalizedQuery.Replace(" ", string.Empty, StringComparison.Ordinal);
-        var compactTitle = normalizedTitle.Replace(" ", string.Empty, StringComparison.Ordinal);
-        if (compactQuery.Length >= 3 && IsSubsequence(compactQuery, compactTitle))
+        var compactQueryLength = CountNonSpaceCharacters(normalizedQuery);
+        if (compactQueryLength >= 3 && IsSubsequenceIgnoringSpaces(normalizedQuery, normalizedTitle))
         {
-            score += Math.Min(180, 60 + compactQuery.Length * 12);
+            score += Math.Min(180, 60 + compactQueryLength * 12);
         }
 
         if (normalizedPath.Contains(normalizedQuery, StringComparison.Ordinal))
@@ -103,12 +102,31 @@ internal static class SearchRanker
         return queryTokens.Length > 0 && queryTokens.All(queryToken => normalizedTitle.Contains(queryToken, StringComparison.Ordinal));
     }
 
-    private static bool IsSubsequence(string query, string value)
+    private static int CountNonSpaceCharacters(ReadOnlySpan<char> value)
+    {
+        var count = 0;
+        foreach (var character in value)
+        {
+            if (character != ' ')
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool IsSubsequenceIgnoringSpaces(ReadOnlySpan<char> query, ReadOnlySpan<char> value)
     {
         var queryIndex = 0;
         foreach (var character in value)
         {
-            if (queryIndex < query.Length && character == query[queryIndex])
+            while (queryIndex < query.Length && query[queryIndex] == ' ')
+            {
+                queryIndex++;
+            }
+
+            if (queryIndex < query.Length && character != ' ' && character == query[queryIndex])
             {
                 queryIndex++;
             }

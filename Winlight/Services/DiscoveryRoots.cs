@@ -18,8 +18,6 @@ public static class DiscoveryRoots
         return NormalizeAndDeduplicate(roots);
     }
 
-    public static IReadOnlyList<string> GetAggressiveRoots() => GetDefaultRoots();
-
     public static IReadOnlyList<string> GetConfiguredRoots(WinlightSettings settings)
         => settings.UseCustomIndexedLocations
             ? NormalizeAndDeduplicate(settings.IndexedLocations)

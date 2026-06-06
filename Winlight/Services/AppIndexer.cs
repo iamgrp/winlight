@@ -1,8 +1,9 @@
 using Winlight.Models;
+using Serilog;
 
 namespace Winlight.Services;
 
-public class AppIndexer
+public sealed class AppIndexer
 {
     public IEnumerable<SearchResult> GetApps()
     {
@@ -21,33 +22,53 @@ public class AppIndexer
     {
         try
         {
-            if (!Directory.Exists(dir)) return;
-
-            foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
+            if (!Directory.Exists(dir))
             {
-                var name = Path.GetFileNameWithoutExtension(file);
-                apps.Add(new SearchResult
-                {
-                    Id = file,
-                    Title = name,
-                    Subtitle = "App",
-                    Path = file,
-                    TypeHint = "App",
-                    Extension = Path.GetExtension(file),
-                    ParentPath = Path.GetDirectoryName(file) ?? string.Empty,
-                    LastModified = File.GetLastWriteTimeUtc(file).Ticks
-                });
+                return;
             }
 
-            foreach (var subDir in Directory.EnumerateDirectories(dir))
+            foreach (var file in SafeEnumerate(dir, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"))
+            {
+                var app = IndexedItemFactory.CreateAppShortcut(file);
+                if (app != null)
+                {
+                    apps.Add(app);
+                }
+            }
+
+            foreach (var subDir in SafeEnumerate(dir, Directory.EnumerateDirectories, "app subdirectories"))
             {
                 ScanDirectory(subDir, apps);
             }
         }
         catch (UnauthorizedAccessException ex)
         {
-            Serilog.Log.Warning(ex, "Failed to scan app directory: {Dir}", dir);
+            Log.Warning(ex, "Failed to scan app directory: {Dir}", dir);
         }
-        catch (Exception ex) { Serilog.Log.Error(ex, "Failed to scan app directory: {Dir}", dir); }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to scan app directory: {Dir}", dir);
+        }
+    }
+
+    private static IReadOnlyList<string> SafeEnumerate(
+        string directory,
+        Func<string, IEnumerable<string>> enumerate,
+        string description)
+    {
+        try
+        {
+            return enumerate(directory).ToArray();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.Warning(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
+            return [];
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
+            return [];
+        }
     }
 }

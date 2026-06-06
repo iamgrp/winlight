@@ -14,7 +14,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ISettingsStore _settingsStore;
     private readonly IStartupRegistrationService _startupRegistrationService;
     private readonly IIndexingCoordinator _indexingCoordinator;
-    private readonly IndexManager _indexManager;
+    private readonly ISearchIndex _searchIndex;
     private readonly ISearchResultActionService _actionService;
     private readonly WinlightSettings _settings;
     private bool _runAtStartup;
@@ -25,7 +25,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ISettingsStore settingsStore,
         IStartupRegistrationService startupRegistrationService,
         IIndexingCoordinator indexingCoordinator,
-        IndexManager indexManager,
+        ISearchIndex searchIndex,
         ILogFileService logFileService,
         ISearchResultActionService actionService,
         Action exitApplication)
@@ -33,7 +33,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settingsStore = settingsStore;
         _startupRegistrationService = startupRegistrationService;
         _indexingCoordinator = indexingCoordinator;
-        _indexManager = indexManager;
+        _searchIndex = searchIndex;
         _actionService = actionService;
         _settings = _settingsStore.Load();
         _runAtStartup = _settings.RunAtStartup;
@@ -192,7 +192,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
-            var searchResults = await _indexManager.SearchAsync(query, filter);
+            var searchResults = await _searchIndex.SearchAsync(query, filter);
             if (searchVersion != _searchVersion)
             {
                 return false;
@@ -215,7 +215,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task ExecuteAsync(SearchResult result, bool revealInExplorer)
     {
-        await _indexManager.IncrementUsageCountAsync(result.Id);
+        await _searchIndex.IncrementUsageCountAsync(result.Id);
         if (revealInExplorer)
         {
             _actionService.RevealInExplorer(result);

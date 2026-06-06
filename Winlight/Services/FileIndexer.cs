@@ -3,7 +3,7 @@ using Serilog;
 
 namespace Winlight.Services;
 
-public class FileIndexer(ISettingsStore? settingsStore = null)
+public sealed class FileIndexer(ISettingsStore? settingsStore = null)
 {
     public IReadOnlyList<string> GetIndexRoots()
     {
@@ -11,8 +11,6 @@ public class FileIndexer(ISettingsStore? settingsStore = null)
             ? DiscoveryRoots.GetDefaultRoots()
             : DiscoveryRoots.GetConfiguredRoots(settingsStore.Load());
     }
-
-    public IEnumerable<SearchResult> GetFilesAndFolders() => EnumerateFilesAndFolders();
 
     public IEnumerable<SearchResult> EnumerateFilesAndFolders()
     {
@@ -64,22 +62,7 @@ public class FileIndexer(ISettingsStore? settingsStore = null)
                 yield return directoryItem;
             }
 
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(dir);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                files = [];
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Failed to enumerate files in {Dir}", dir);
-                files = [];
-            }
-
-            foreach (var file in files)
+            foreach (var file in SafeEnumerate(dir, Directory.EnumerateFiles, "files"))
             {
                 var item = IndexedItemFactory.Create(file);
                 if (item != null)
@@ -88,26 +71,30 @@ public class FileIndexer(ISettingsStore? settingsStore = null)
                 }
             }
 
-            IEnumerable<string> subDirectories;
-            try
-            {
-                subDirectories = Directory.EnumerateDirectories(dir);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                subDirectories = [];
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Failed to enumerate subdirectories in {Dir}", dir);
-                subDirectories = [];
-            }
-
-            foreach (var subDirectory in subDirectories)
+            foreach (var subDirectory in SafeEnumerate(dir, Directory.EnumerateDirectories, "subdirectories"))
             {
                 pending.Push((subDirectory, false));
             }
         }
     }
 
+    private static IReadOnlyList<string> SafeEnumerate(
+        string directory,
+        Func<string, IEnumerable<string>> enumerate,
+        string description)
+    {
+        try
+        {
+            return enumerate(directory).ToArray();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
+            return [];
+        }
+    }
 }

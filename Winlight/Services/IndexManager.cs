@@ -5,7 +5,7 @@ using Winlight.Models;
 
 namespace Winlight.Services;
 
-public class IndexManager
+public sealed class IndexManager : ISearchIndex
 {
     private const int CandidateLimit = 500;
     private readonly string _dbPath;
@@ -50,7 +50,7 @@ public class IndexManager
 
     public async Task InsertOrUpdateAsync(IEnumerable<SearchResult> results, string? scanId)
     {
-        var items = results.Select(result => PrepareForStorage(result, scanId)).ToList();
+        var items = results.Select(result => IndexItemStorageMapper.PrepareForStorage(result, scanId)).ToList();
         if (items.Count == 0)
         {
             return;
@@ -203,13 +203,6 @@ public class IndexManager
         await connection.ExecuteAsync(sql, new { Id = id, Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() });
     }
 
-    public async Task DeleteAsync(string id)
-    {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        await connection.ExecuteAsync("DELETE FROM Items WHERE Id = @Id;", new { Id = id });
-    }
-
     public async Task DeleteTreeAsync(string path)
     {
         await using var connection = new SqliteConnection(_connectionString);
@@ -233,43 +226,7 @@ public class IndexManager
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
-        var normalizedQuery = SearchText.Normalize(query);
-        var escapedNormalized = SearchText.EscapeLike(normalizedQuery);
-        var escapedRaw = SearchText.EscapeLike(query.Trim());
-        var ftsQuery = SearchText.BuildFtsPrefixQuery(normalizedQuery);
-        var shouldUseFts = SearchText.IsSimpleFtsQuery(normalizedQuery) && !string.IsNullOrWhiteSpace(ftsQuery);
-        var clauses = new List<string>
-        {
-            "i.NormalizedTitle = @NormalizedQuery",
-            "i.NormalizedTitle LIKE @PrefixQuery ESCAPE '\\'",
-            "i.Acronym LIKE @PrefixQuery ESCAPE '\\'"
-        };
-
-        if (shouldUseFts)
-        {
-            clauses.Add("i.rowid IN (SELECT rowid FROM ItemsSearch WHERE ItemsSearch MATCH @FtsQuery)");
-        }
-
-        if (normalizedQuery.Length >= 3)
-        {
-            clauses.Add("i.NormalizedTitle LIKE @ContainsQuery ESCAPE '\\'");
-            clauses.Add("i.NormalizedTitle LIKE @FirstCharacterQuery ESCAPE '\\'");
-        }
-
-        if (normalizedQuery.Length >= 4)
-        {
-            clauses.Add("i.NormalizedPath LIKE @ContainsQuery ESCAPE '\\'");
-        }
-
-        if (query.Any(character => !char.IsLetterOrDigit(character) && !char.IsWhiteSpace(character)))
-        {
-            clauses.Add("i.Title LIKE @RawContainsQuery ESCAPE '\\'");
-            if (query.Length >= 4)
-            {
-                clauses.Add("i.Path LIKE @RawContainsQuery ESCAPE '\\'");
-            }
-        }
-
+        var candidateQuery = IndexCandidateQuery.Create(query, CandidateLimit);
         var filterClause = GetFilterClause(filter);
         var sql = $@"
             SELECT
@@ -287,71 +244,19 @@ public class IndexManager
                 COALESCE(i.LastLaunched, 0) AS LastLaunched,
                 COALESCE(i.UsageCount, 0) AS UsageCount
             FROM Items i
-            WHERE ({string.Join(" OR ", clauses)})
+            WHERE ({candidateQuery.WhereClause})
               {filterClause}
             LIMIT @CandidateLimit;
         ";
 
-        var results = await connection.QueryAsync<SearchResult>(sql, new
-        {
-            NormalizedQuery = normalizedQuery,
-            PrefixQuery = escapedNormalized + "%",
-            ContainsQuery = "%" + escapedNormalized + "%",
-            FirstCharacterQuery = SearchText.EscapeLike(normalizedQuery[..1]) + "%",
-            RawContainsQuery = "%" + escapedRaw + "%",
-            FtsQuery = ftsQuery,
-            CandidateLimit
-        });
+        var results = await connection.QueryAsync<SearchResult>(sql, candidateQuery);
 
         return results.ToList();
-    }
-
-    private static SearchResult PrepareForStorage(SearchResult result, string? scanId)
-    {
-        var normalizedTitle = SearchText.Normalize(result.Title);
-        var normalizedPath = SearchText.Normalize(result.Path);
-        return new SearchResult
-        {
-            Id = result.Id,
-            Title = result.Title,
-            Subtitle = result.Subtitle,
-            Path = result.Path,
-            TypeHint = result.TypeHint,
-            Extension = result.Extension,
-            ParentPath = result.ParentPath,
-            NormalizedTitle = normalizedTitle,
-            NormalizedPath = normalizedPath,
-            Acronym = SearchText.BuildAcronym(result.Title),
-            LastModified = result.LastModified,
-            LastLaunched = result.LastLaunched,
-            UsageCount = result.UsageCount,
-            LastSeenScanId = scanId
-        };
     }
 
     private static bool PathStillExists(string path)
     {
         return File.Exists(path) || Directory.Exists(path);
-    }
-
-    public static string BuildFtsPrefixQuery(string query)
-    {
-        return SearchText.BuildFtsPrefixQuery(query);
-    }
-
-    public static string EscapeLike(string value)
-    {
-        return SearchText.EscapeLike(value);
-    }
-
-    public static string NormalizeSearchText(string value)
-    {
-        return SearchText.Normalize(value);
-    }
-
-    public static string BuildAcronym(string value)
-    {
-        return SearchText.BuildAcronym(value);
     }
 
     private static string GetFilterClause(string filter)

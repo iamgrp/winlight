@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Serilog;
 using Winlight.Models;
 
@@ -5,43 +6,38 @@ namespace Winlight.Services;
 
 public static class IndexedItemFactory
 {
-    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, string> ExtensionTypeHints = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".heif", ".svg", ".ico"
-    };
-
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".mpeg", ".mpg", ".3gp"
-    };
-
-    private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".wma", ".opus", ".aiff", ".mid", ".midi"
-    };
-
-    private static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".pdf", ".txt", ".rtf", ".md", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".csv", ".tsv",
-        ".odt", ".ods", ".odp", ".epub", ".pages", ".numbers", ".key"
-    };
-
-    private static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".tgz", ".iso", ".cab"
-    };
-
-    private static readonly HashSet<string> ExecutableExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".exe", ".msi", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".com"
-    };
-
-    private static readonly HashSet<string> CodeExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".cs", ".csproj", ".sln", ".xaml", ".json", ".xml", ".yaml", ".yml", ".html", ".css", ".js", ".jsx",
-        ".ts", ".tsx", ".py", ".go", ".rs", ".java", ".kt", ".kts", ".cpp", ".c", ".h", ".hpp", ".php",
-        ".rb", ".swift", ".sh", ".sql", ".toml", ".ini", ".props", ".targets", ".editorconfig"
-    };
+        [".jpg"] = "Image", [".jpeg"] = "Image", [".png"] = "Image", [".gif"] = "Image",
+        [".bmp"] = "Image", [".webp"] = "Image", [".tif"] = "Image", [".tiff"] = "Image",
+        [".heic"] = "Image", [".heif"] = "Image", [".svg"] = "Image", [".ico"] = "Image",
+        [".mp4"] = "Video", [".mkv"] = "Video", [".avi"] = "Video", [".mov"] = "Video",
+        [".wmv"] = "Video", [".webm"] = "Video", [".m4v"] = "Video", [".mpeg"] = "Video",
+        [".mpg"] = "Video", [".3gp"] = "Video",
+        [".mp3"] = "Audio", [".wav"] = "Audio", [".flac"] = "Audio", [".m4a"] = "Audio",
+        [".aac"] = "Audio", [".ogg"] = "Audio", [".wma"] = "Audio", [".opus"] = "Audio",
+        [".aiff"] = "Audio", [".mid"] = "Audio", [".midi"] = "Audio",
+        [".pdf"] = "Document", [".txt"] = "Document", [".rtf"] = "Document", [".md"] = "Document",
+        [".doc"] = "Document", [".docx"] = "Document", [".xls"] = "Document", [".xlsx"] = "Document",
+        [".ppt"] = "Document", [".pptx"] = "Document", [".csv"] = "Document", [".tsv"] = "Document",
+        [".odt"] = "Document", [".ods"] = "Document", [".odp"] = "Document", [".epub"] = "Document",
+        [".pages"] = "Document", [".numbers"] = "Document", [".key"] = "Document",
+        [".zip"] = "Archive", [".rar"] = "Archive", [".7z"] = "Archive", [".tar"] = "Archive",
+        [".gz"] = "Archive", [".bz2"] = "Archive", [".xz"] = "Archive", [".tgz"] = "Archive",
+        [".iso"] = "Archive", [".cab"] = "Archive",
+        [".exe"] = "Executable", [".msi"] = "Executable", [".msix"] = "Executable",
+        [".appx"] = "Executable", [".bat"] = "Executable", [".cmd"] = "Executable",
+        [".ps1"] = "Executable", [".com"] = "Executable",
+        [".cs"] = "Code", [".csproj"] = "Code", [".sln"] = "Code", [".xaml"] = "Code",
+        [".json"] = "Code", [".xml"] = "Code", [".yaml"] = "Code", [".yml"] = "Code",
+        [".html"] = "Code", [".css"] = "Code", [".js"] = "Code", [".jsx"] = "Code",
+        [".ts"] = "Code", [".tsx"] = "Code", [".py"] = "Code", [".go"] = "Code",
+        [".rs"] = "Code", [".java"] = "Code", [".kt"] = "Code", [".kts"] = "Code",
+        [".cpp"] = "Code", [".c"] = "Code", [".h"] = "Code", [".hpp"] = "Code",
+        [".php"] = "Code", [".rb"] = "Code", [".swift"] = "Code", [".sh"] = "Code",
+        [".sql"] = "Code", [".toml"] = "Code", [".ini"] = "Code", [".props"] = "Code",
+        [".targets"] = "Code", [".editorconfig"] = "Code"
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static SearchResult? Create(string path)
     {
@@ -93,45 +89,36 @@ public static class IndexedItemFactory
         }
     }
 
-    private static string GetTypeHint(string extension)
+    public static SearchResult? CreateAppShortcut(string path)
     {
-        if (ImageExtensions.Contains(extension))
+        try
         {
-            return "Image";
-        }
+            if (!File.Exists(path))
+            {
+                return null;
+            }
 
-        if (VideoExtensions.Contains(extension))
+            return new SearchResult
+            {
+                Id = path,
+                Title = Path.GetFileNameWithoutExtension(path),
+                Subtitle = "App",
+                Path = path,
+                TypeHint = "App",
+                Extension = Path.GetExtension(path),
+                ParentPath = Path.GetDirectoryName(path) ?? string.Empty,
+                LastModified = GetLastModified(path)
+            };
+        }
+        catch (Exception ex)
         {
-            return "Video";
+            Log.Debug(ex, "Failed to create app shortcut item for {Path}", path);
+            return null;
         }
-
-        if (AudioExtensions.Contains(extension))
-        {
-            return "Audio";
-        }
-
-        if (DocumentExtensions.Contains(extension))
-        {
-            return "Document";
-        }
-
-        if (ArchiveExtensions.Contains(extension))
-        {
-            return "Archive";
-        }
-
-        if (ExecutableExtensions.Contains(extension))
-        {
-            return "Executable";
-        }
-
-        if (CodeExtensions.Contains(extension))
-        {
-            return "Code";
-        }
-
-        return "File";
     }
+
+    private static string GetTypeHint(string extension)
+        => ExtensionTypeHints.GetValueOrDefault(extension, "File");
 
     private static long GetLastModified(string path)
     {

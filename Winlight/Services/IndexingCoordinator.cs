@@ -48,14 +48,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             return;
         }
 
-        _automaticIndexingEnabled = false;
-        _indexingCancellation?.Cancel();
-        _indexingCancellation?.Dispose();
-        _indexingCancellation = null;
-        _fileWatcher?.Dispose();
-        _fileWatcher = null;
-        _reconciliationTimer?.Dispose();
-        _reconciliationTimer = null;
+        StopIndexingResources();
         Log.Information("Background indexing stopped");
     }
 
@@ -91,7 +84,11 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             await InsertBatchAsync(apps, scanId, activeCancellationToken);
 
             await Task.Run(
-                async () => await InsertStreamingBatchesAsync(fileIndexer.EnumerateFilesAndFolders(), scanId, activeCancellationToken),
+                async () => await SearchResultBatchWriter.WriteAsync(
+                    fileIndexer.EnumerateFilesAndFolders(),
+                    IndexBatchSize,
+                    (batch, token) => InsertBatchAsync(batch, scanId, token),
+                    activeCancellationToken),
                 activeCancellationToken);
 
             var pruned = await indexManager.PruneMissingFromScanAsync(scanId);
@@ -120,14 +117,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             return;
         }
 
-        _automaticIndexingEnabled = false;
-        _indexingCancellation?.Cancel();
-        _indexingCancellation?.Dispose();
-        _indexingCancellation = null;
-        _fileWatcher?.Dispose();
-        _fileWatcher = null;
-        _reconciliationTimer?.Dispose();
-        _reconciliationTimer = null;
+        StopIndexingResources();
         _disposed = true;
     }
 
@@ -171,27 +161,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         }
     }
 
-    private async Task InsertStreamingBatchesAsync(IEnumerable<SearchResult> results, string scanId, CancellationToken cancellationToken)
-    {
-        var batch = new List<SearchResult>(IndexBatchSize);
-        foreach (var result in results)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            batch.Add(result);
-            if (batch.Count >= IndexBatchSize)
-            {
-                await InsertBatchAsync(batch, scanId, cancellationToken);
-                batch.Clear();
-            }
-        }
-
-        if (batch.Count > 0)
-        {
-            await InsertBatchAsync(batch, scanId, cancellationToken);
-        }
-    }
-
-    private Task InsertBatchAsync(List<SearchResult> batch, string scanId, CancellationToken cancellationToken)
+    private Task InsertBatchAsync(IReadOnlyList<SearchResult> batch, string scanId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return indexManager.InsertOrUpdateAsync(batch, scanId);
@@ -216,6 +186,22 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             return;
         }
 
-        _fileWatcher = new FileWatcherService(indexManager, fileIndexer.GetIndexRoots(), () => _ = RebuildIndexAsync(isAutomatic: true, CancellationToken.None));
+        _fileWatcher = new FileWatcherService(
+            indexManager,
+            fileIndexer.GetIndexRoots(),
+            fileIndexer,
+            () => _ = RebuildIndexAsync(isAutomatic: true, CancellationToken.None));
+    }
+
+    private void StopIndexingResources()
+    {
+        _automaticIndexingEnabled = false;
+        _indexingCancellation?.Cancel();
+        _indexingCancellation?.Dispose();
+        _indexingCancellation = null;
+        _fileWatcher?.Dispose();
+        _fileWatcher = null;
+        _reconciliationTimer?.Dispose();
+        _reconciliationTimer = null;
     }
 }

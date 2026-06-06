@@ -16,12 +16,18 @@ internal static class TestFactory
     }
 
     public static MainViewModel CreateViewModel(InMemorySettingsStore settingsStore, RecordingIndexingCoordinator indexingCoordinator)
+        => CreateViewModel(settingsStore, indexingCoordinator, CreateIndex());
+
+    public static MainViewModel CreateViewModel(
+        InMemorySettingsStore settingsStore,
+        RecordingIndexingCoordinator indexingCoordinator,
+        ISearchIndex searchIndex)
     {
         return new MainViewModel(
             settingsStore,
             new NoOpStartupRegistrationService(),
             indexingCoordinator,
-            CreateIndex(),
+            searchIndex,
             new NoOpLogFileService(),
             new NoOpSearchResultActionService(),
             () => { });
@@ -113,6 +119,8 @@ internal sealed class RecordingIndexingCoordinator : IIndexingCoordinator
 {
     public int StartCount { get; private set; }
 
+    public int StopCount { get; private set; }
+
     public int RebuildCount { get; private set; }
 
     public void InitializeSchema()
@@ -127,6 +135,7 @@ internal sealed class RecordingIndexingCoordinator : IIndexingCoordinator
 
     public void StopAutomaticIndexing()
     {
+        StopCount++;
     }
 
     public Task RebuildIndexAsync(bool isAutomatic = true, CancellationToken cancellationToken = default)
@@ -137,6 +146,37 @@ internal sealed class RecordingIndexingCoordinator : IIndexingCoordinator
 
     public void Dispose()
     {
+    }
+}
+
+internal sealed class ScriptedSearchIndex : ISearchIndex
+{
+    private readonly List<TaskCompletionSource<List<SearchResult>>> _searches = [];
+
+    public List<string> IncrementedIds { get; } = [];
+
+    public Task<List<SearchResult>> SearchAsync(string query, string filter = "All")
+    {
+        var completion = new TaskCompletionSource<List<SearchResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _searches.Add(completion);
+        return completion.Task;
+    }
+
+    public Task IncrementUsageCountAsync(string id)
+    {
+        IncrementedIds.Add(id);
+        return Task.CompletedTask;
+    }
+
+    public void CompleteNext(params SearchResult[] results)
+    {
+        var completion = _searches.First(completion => !completion.Task.IsCompleted);
+        completion.SetResult(results.ToList());
+    }
+
+    public void CompleteSearch(int index, params SearchResult[] results)
+    {
+        _searches[index].SetResult(results.ToList());
     }
 }
 

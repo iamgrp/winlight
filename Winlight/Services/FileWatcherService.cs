@@ -1,16 +1,15 @@
 using System.Collections.Concurrent;
 using Serilog;
-using Winlight.Models;
 
 namespace Winlight.Services;
 
-public class FileWatcherService : IDisposable
+public sealed class FileWatcherService : IDisposable
 {
     private const int BatchSize = 200;
     private static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(300);
 
     private readonly IndexManager _indexManager;
-    private readonly FileIndexer _fileIndexer = new();
+    private readonly FileIndexer _fileIndexer;
     private readonly Action? _requestReconciliation;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly ConcurrentQueue<FileChange> _pendingChanges = new();
@@ -29,9 +28,14 @@ public class FileWatcherService : IDisposable
         }
     }
 
-    public FileWatcherService(IndexManager indexManager, IEnumerable<string> directoriesToWatch, Action? requestReconciliation = null)
+    public FileWatcherService(
+        IndexManager indexManager,
+        IEnumerable<string> directoriesToWatch,
+        FileIndexer fileIndexer,
+        Action? requestReconciliation = null)
     {
         _indexManager = indexManager;
+        _fileIndexer = fileIndexer;
         _requestReconciliation = requestReconciliation;
         _debounceTimer = new Timer(_ => _ = ProcessPendingChangesAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
@@ -131,22 +135,10 @@ public class FileWatcherService : IDisposable
     {
         if (Directory.Exists(path))
         {
-            var batch = new List<SearchResult>(BatchSize);
-            foreach (var item in _fileIndexer.EnumerateDirectory(path, isExplicitRoot: true))
-            {
-                batch.Add(item);
-                if (batch.Count >= BatchSize)
-                {
-                    await _indexManager.InsertOrUpdateAsync(batch);
-                    batch.Clear();
-                }
-            }
-
-            if (batch.Count > 0)
-            {
-                await _indexManager.InsertOrUpdateAsync(batch);
-            }
-
+            await SearchResultBatchWriter.WriteAsync(
+                _fileIndexer.EnumerateDirectory(path, isExplicitRoot: true),
+                BatchSize,
+                (batch, _) => _indexManager.InsertOrUpdateAsync(batch));
             return;
         }
 

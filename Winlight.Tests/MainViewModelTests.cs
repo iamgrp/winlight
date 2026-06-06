@@ -96,4 +96,39 @@ public sealed class MainViewModelTests
 
         Assert.Equal(HotkeyGesture.DefaultGesture, settingsStore.SavedSettings?.LauncherHotkey);
     }
+
+    [Fact]
+    public async Task SearchAsync_OlderSearchCompletesLast_DoesNotApplyStaleResults()
+    {
+        var searchIndex = new ScriptedSearchIndex();
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings());
+        var viewModel = TestFactory.CreateViewModel(settingsStore, new RecordingIndexingCoordinator(), searchIndex);
+
+        var oldSearch = viewModel.SearchAsync("alpha", "All");
+        var newSearch = viewModel.SearchAsync("beta", "All");
+        searchIndex.CompleteSearch(1, TestFactory.Result("new", "Beta", "File"));
+        searchIndex.CompleteSearch(0, TestFactory.Result("old", "Alpha", "File"));
+
+        Assert.False(await oldSearch);
+        Assert.True(await newSearch);
+        var result = Assert.Single(viewModel.Results);
+        Assert.Equal("new", result.Id);
+    }
+
+    [Fact]
+    public void ToggleIndexingCommand_WhenIndexingEnabled_StopsBackgroundIndexing()
+    {
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings
+        {
+            EnableBackgroundIndexing = true,
+            HasCompletedFirstRun = true
+        });
+        var indexingCoordinator = new RecordingIndexingCoordinator();
+        var viewModel = TestFactory.CreateViewModel(settingsStore, indexingCoordinator);
+
+        viewModel.ToggleIndexingCommand.Execute(null);
+
+        Assert.False(settingsStore.SavedSettings?.EnableBackgroundIndexing);
+        Assert.Equal(1, indexingCoordinator.StopCount);
+    }
 }

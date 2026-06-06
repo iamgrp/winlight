@@ -149,7 +149,7 @@ public sealed class IndexManagerTests
     [Fact]
     public void FtsQueryBuilder_QuotesAndPrefixesTerms()
     {
-        var query = IndexManager.BuildFtsPrefixQuery("alpha beta");
+        var query = SearchText.BuildFtsPrefixQuery("alpha beta");
 
         Assert.Equal("\"alpha\"* AND \"beta\"*", query);
     }
