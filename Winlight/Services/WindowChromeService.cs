@@ -6,6 +6,10 @@ public interface IWindowChromeService
 {
     double GetDpiScale(IntPtr hwnd);
 
+    bool IsVisible(IntPtr hwnd);
+
+    void HideFromTaskbar(IntPtr hwnd);
+
     void ApplyBorderlessChrome(IntPtr hwnd);
 
     void Hide(IntPtr hwnd);
@@ -24,16 +28,29 @@ public sealed class WindowChromeService : IWindowChromeService
     private const int DwmwaVisibleFrameBorderThickness = 37;
 
     private const int GwlStyle = -16;
+    private const int GwlExStyle = -20;
     private const int WsBorder = 0x00800000;
     private const int WsDlgFrame = 0x00400000;
     private const int WsThickFrame = 0x00040000;
     private const int WsCaption = WsBorder | WsDlgFrame;
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExAppWindow = 0x00040000;
     private const int SwHide = 0;
     private const int SwShow = 5;
 
     public double GetDpiScale(IntPtr hwnd)
     {
         return GetDpiForWindow(hwnd) / 96.0;
+    }
+
+    public bool IsVisible(IntPtr hwnd) => IsWindowVisible(hwnd);
+
+    public void HideFromTaskbar(IntPtr hwnd)
+    {
+        var style = GetWindowLong(hwnd, GwlExStyle);
+        style |= WsExToolWindow;
+        style &= ~WsExAppWindow;
+        SetWindowLong(hwnd, GwlExStyle, style);
     }
 
     public void ApplyBorderlessChrome(IntPtr hwnd)
@@ -69,6 +86,9 @@ public sealed class WindowChromeService : IWindowChromeService
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);

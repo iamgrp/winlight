@@ -36,7 +36,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         }
 
         _automaticIndexingEnabled = true;
-        await RebuildIndexAsync();
+        await RebuildIndexAsync().ConfigureAwait(false);
         EnsureFileWatcher();
         StartPeriodicReconciliation();
     }
@@ -73,25 +73,25 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             activeCancellationToken = _indexingCancellation.Token;
         }
 
-        await _indexingSemaphore.WaitAsync(CancellationToken.None);
+        await _indexingSemaphore.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             activeCancellationToken.ThrowIfCancellationRequested();
             indexManager.Initialize();
 
             var scanId = indexManager.BeginScan();
-            var apps = await Task.Run(() => appIndexer.GetApps().ToList(), activeCancellationToken);
-            await InsertBatchAsync(apps, scanId, activeCancellationToken);
+            var apps = await Task.Run(() => appIndexer.GetApps().ToList(), activeCancellationToken).ConfigureAwait(false);
+            await InsertBatchAsync(apps, scanId, activeCancellationToken).ConfigureAwait(false);
 
             await Task.Run(
                 async () => await SearchResultBatchWriter.WriteAsync(
                     fileIndexer.EnumerateFilesAndFolders(),
                     IndexBatchSize,
                     (batch, token) => InsertBatchAsync(batch, scanId, token),
-                    activeCancellationToken),
-                activeCancellationToken);
+                    activeCancellationToken).ConfigureAwait(false),
+                activeCancellationToken).ConfigureAwait(false);
 
-            var pruned = await indexManager.PruneMissingFromScanAsync(scanId);
+            var pruned = await indexManager.PruneMissingFromScanAsync(scanId).ConfigureAwait(false);
             Log.Information("Index rebuild completed. ScanId={ScanId}; Pruned={Pruned}", scanId, pruned);
 
             EnsureFileWatcher(recreate: true);
@@ -137,14 +137,14 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
     {
         try
         {
-            while (await timer.WaitForNextTickAsync())
+            while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
             {
                 if (!_automaticIndexingEnabled)
                 {
                     break;
                 }
 
-                await RebuildIndexAsync(isAutomatic: true, CancellationToken.None);
+                await RebuildIndexAsync(isAutomatic: true, CancellationToken.None).ConfigureAwait(false);
                 EnsureFileWatcher();
             }
         }

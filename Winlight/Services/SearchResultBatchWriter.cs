@@ -17,14 +17,14 @@ internal static class SearchResultBatchWriter
             batch.Add(result);
             if (batch.Count >= batchSize)
             {
-                await writeBatchAsync(batch, cancellationToken);
+                await writeBatchAsync(batch, cancellationToken).ConfigureAwait(false);
                 batch.Clear();
             }
         }
 
         if (batch.Count > 0)
         {
-            await writeBatchAsync(batch, cancellationToken);
+            await writeBatchAsync(batch, cancellationToken).ConfigureAwait(false);
         }
     }
 }

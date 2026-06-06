@@ -95,7 +95,7 @@ public sealed class FileWatcherService : IDisposable
 
     private async Task ProcessPendingChangesAsync()
     {
-        if (_disposed || !await _processLock.WaitAsync(0))
+        if (_disposed || !await _processLock.WaitAsync(0).ConfigureAwait(false))
         {
             return;
         }
@@ -112,11 +112,11 @@ public sealed class FileWatcherService : IDisposable
             {
                 if (change.Kind == FileChangeKind.Delete)
                 {
-                    await _indexManager.DeleteTreeAsync(change.Path);
+                    await _indexManager.DeleteTreeAsync(change.Path).ConfigureAwait(false);
                 }
                 else
                 {
-                    await UpsertPathAsync(change.Path);
+                    await UpsertPathAsync(change.Path).ConfigureAwait(false);
                 }
             }
         }
@@ -138,18 +138,18 @@ public sealed class FileWatcherService : IDisposable
             await SearchResultBatchWriter.WriteAsync(
                 _fileIndexer.EnumerateDirectory(path, isExplicitRoot: true),
                 BatchSize,
-                (batch, _) => _indexManager.InsertOrUpdateAsync(batch));
+                (batch, _) => _indexManager.InsertOrUpdateAsync(batch)).ConfigureAwait(false);
             return;
         }
 
         var result = IndexedItemFactory.Create(path);
         if (result != null)
         {
-            await _indexManager.InsertOrUpdateAsync([result]);
+            await _indexManager.InsertOrUpdateAsync([result]).ConfigureAwait(false);
         }
         else if (!File.Exists(path))
         {
-            await _indexManager.DeleteTreeAsync(path);
+            await _indexManager.DeleteTreeAsync(path).ConfigureAwait(false);
         }
     }
 

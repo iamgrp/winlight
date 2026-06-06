@@ -8,35 +8,35 @@ public static class IndexedItemFactory
 {
     private static readonly FrozenDictionary<string, string> ExtensionTypeHints = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        [".jpg"] = "Image", [".jpeg"] = "Image", [".png"] = "Image", [".gif"] = "Image",
-        [".bmp"] = "Image", [".webp"] = "Image", [".tif"] = "Image", [".tiff"] = "Image",
-        [".heic"] = "Image", [".heif"] = "Image", [".svg"] = "Image", [".ico"] = "Image",
-        [".mp4"] = "Video", [".mkv"] = "Video", [".avi"] = "Video", [".mov"] = "Video",
-        [".wmv"] = "Video", [".webm"] = "Video", [".m4v"] = "Video", [".mpeg"] = "Video",
-        [".mpg"] = "Video", [".3gp"] = "Video",
-        [".mp3"] = "Audio", [".wav"] = "Audio", [".flac"] = "Audio", [".m4a"] = "Audio",
-        [".aac"] = "Audio", [".ogg"] = "Audio", [".wma"] = "Audio", [".opus"] = "Audio",
-        [".aiff"] = "Audio", [".mid"] = "Audio", [".midi"] = "Audio",
-        [".pdf"] = "Document", [".txt"] = "Document", [".rtf"] = "Document", [".md"] = "Document",
-        [".doc"] = "Document", [".docx"] = "Document", [".xls"] = "Document", [".xlsx"] = "Document",
-        [".ppt"] = "Document", [".pptx"] = "Document", [".csv"] = "Document", [".tsv"] = "Document",
-        [".odt"] = "Document", [".ods"] = "Document", [".odp"] = "Document", [".epub"] = "Document",
-        [".pages"] = "Document", [".numbers"] = "Document", [".key"] = "Document",
-        [".zip"] = "Archive", [".rar"] = "Archive", [".7z"] = "Archive", [".tar"] = "Archive",
-        [".gz"] = "Archive", [".bz2"] = "Archive", [".xz"] = "Archive", [".tgz"] = "Archive",
-        [".iso"] = "Archive", [".cab"] = "Archive",
-        [".exe"] = "Executable", [".msi"] = "Executable", [".msix"] = "Executable",
-        [".appx"] = "Executable", [".bat"] = "Executable", [".cmd"] = "Executable",
-        [".ps1"] = "Executable", [".com"] = "Executable",
-        [".cs"] = "Code", [".csproj"] = "Code", [".sln"] = "Code", [".xaml"] = "Code",
-        [".json"] = "Code", [".xml"] = "Code", [".yaml"] = "Code", [".yml"] = "Code",
-        [".html"] = "Code", [".css"] = "Code", [".js"] = "Code", [".jsx"] = "Code",
-        [".ts"] = "Code", [".tsx"] = "Code", [".py"] = "Code", [".go"] = "Code",
-        [".rs"] = "Code", [".java"] = "Code", [".kt"] = "Code", [".kts"] = "Code",
-        [".cpp"] = "Code", [".c"] = "Code", [".h"] = "Code", [".hpp"] = "Code",
-        [".php"] = "Code", [".rb"] = "Code", [".swift"] = "Code", [".sh"] = "Code",
-        [".sql"] = "Code", [".toml"] = "Code", [".ini"] = "Code", [".props"] = "Code",
-        [".targets"] = "Code", [".editorconfig"] = "Code"
+        [".jpg"] = TypeHints.Image, [".jpeg"] = TypeHints.Image, [".png"] = TypeHints.Image, [".gif"] = TypeHints.Image,
+        [".bmp"] = TypeHints.Image, [".webp"] = TypeHints.Image, [".tif"] = TypeHints.Image, [".tiff"] = TypeHints.Image,
+        [".heic"] = TypeHints.Image, [".heif"] = TypeHints.Image, [".svg"] = TypeHints.Image, [".ico"] = TypeHints.Image,
+        [".mp4"] = TypeHints.Video, [".mkv"] = TypeHints.Video, [".avi"] = TypeHints.Video, [".mov"] = TypeHints.Video,
+        [".wmv"] = TypeHints.Video, [".webm"] = TypeHints.Video, [".m4v"] = TypeHints.Video, [".mpeg"] = TypeHints.Video,
+        [".mpg"] = TypeHints.Video, [".3gp"] = TypeHints.Video,
+        [".mp3"] = TypeHints.Audio, [".wav"] = TypeHints.Audio, [".flac"] = TypeHints.Audio, [".m4a"] = TypeHints.Audio,
+        [".aac"] = TypeHints.Audio, [".ogg"] = TypeHints.Audio, [".wma"] = TypeHints.Audio, [".opus"] = TypeHints.Audio,
+        [".aiff"] = TypeHints.Audio, [".mid"] = TypeHints.Audio, [".midi"] = TypeHints.Audio,
+        [".pdf"] = TypeHints.Document, [".txt"] = TypeHints.Document, [".rtf"] = TypeHints.Document, [".md"] = TypeHints.Document,
+        [".doc"] = TypeHints.Document, [".docx"] = TypeHints.Document, [".xls"] = TypeHints.Document, [".xlsx"] = TypeHints.Document,
+        [".ppt"] = TypeHints.Document, [".pptx"] = TypeHints.Document, [".csv"] = TypeHints.Document, [".tsv"] = TypeHints.Document,
+        [".odt"] = TypeHints.Document, [".ods"] = TypeHints.Document, [".odp"] = TypeHints.Document, [".epub"] = TypeHints.Document,
+        [".pages"] = TypeHints.Document, [".numbers"] = TypeHints.Document, [".key"] = TypeHints.Document,
+        [".zip"] = TypeHints.Archive, [".rar"] = TypeHints.Archive, [".7z"] = TypeHints.Archive, [".tar"] = TypeHints.Archive,
+        [".gz"] = TypeHints.Archive, [".bz2"] = TypeHints.Archive, [".xz"] = TypeHints.Archive, [".tgz"] = TypeHints.Archive,
+        [".iso"] = TypeHints.Archive, [".cab"] = TypeHints.Archive,
+        [".exe"] = TypeHints.Executable, [".msi"] = TypeHints.Executable, [".msix"] = TypeHints.Executable,
+        [".appx"] = TypeHints.Executable, [".bat"] = TypeHints.Executable, [".cmd"] = TypeHints.Executable,
+        [".ps1"] = TypeHints.Executable, [".com"] = TypeHints.Executable,
+        [".cs"] = TypeHints.Code, [".csproj"] = TypeHints.Code, [".sln"] = TypeHints.Code, [".xaml"] = TypeHints.Code,
+        [".json"] = TypeHints.Code, [".xml"] = TypeHints.Code, [".yaml"] = TypeHints.Code, [".yml"] = TypeHints.Code,
+        [".html"] = TypeHints.Code, [".css"] = TypeHints.Code, [".js"] = TypeHints.Code, [".jsx"] = TypeHints.Code,
+        [".ts"] = TypeHints.Code, [".tsx"] = TypeHints.Code, [".py"] = TypeHints.Code, [".go"] = TypeHints.Code,
+        [".rs"] = TypeHints.Code, [".java"] = TypeHints.Code, [".kt"] = TypeHints.Code, [".kts"] = TypeHints.Code,
+        [".cpp"] = TypeHints.Code, [".c"] = TypeHints.Code, [".h"] = TypeHints.Code, [".hpp"] = TypeHints.Code,
+        [".php"] = TypeHints.Code, [".rb"] = TypeHints.Code, [".swift"] = TypeHints.Code, [".sh"] = TypeHints.Code,
+        [".sql"] = TypeHints.Code, [".toml"] = TypeHints.Code, [".ini"] = TypeHints.Code, [".props"] = TypeHints.Code,
+        [".targets"] = TypeHints.Code, [".editorconfig"] = TypeHints.Code
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static SearchResult? Create(string path)
@@ -51,7 +51,7 @@ public static class IndexedItemFactory
                     Title = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
                     Subtitle = Path.GetDirectoryName(path) ?? string.Empty,
                     Path = path,
-                    TypeHint = "Folder",
+                    TypeHint = TypeHints.Folder,
                     ParentPath = Path.GetDirectoryName(path) ?? string.Empty,
                     LastModified = GetLastModified(path)
                 };
@@ -102,9 +102,9 @@ public static class IndexedItemFactory
             {
                 Id = path,
                 Title = Path.GetFileNameWithoutExtension(path),
-                Subtitle = "App",
+                Subtitle = TypeHints.App,
                 Path = path,
-                TypeHint = "App",
+                TypeHint = TypeHints.App,
                 Extension = Path.GetExtension(path),
                 ParentPath = Path.GetDirectoryName(path) ?? string.Empty,
                 LastModified = GetLastModified(path)
@@ -118,7 +118,7 @@ public static class IndexedItemFactory
     }
 
     private static string GetTypeHint(string extension)
-        => ExtensionTypeHints.GetValueOrDefault(extension, "File");
+        => ExtensionTypeHints.GetValueOrDefault(extension, TypeHints.File);
 
     private static long GetLastModified(string path)
     {

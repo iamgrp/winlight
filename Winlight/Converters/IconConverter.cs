@@ -1,25 +1,37 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
+using Winlight.Models;
 
 namespace Winlight.Converters;
 
-public class IconConverter : IValueConverter
+public sealed class IconConverter : IValueConverter
 {
+    private const string AppIcon = "\uE718";
+    private const string FolderIcon = "\uE8B7";
+    private const string ImageIcon = "\uEB9F";
+    private const string VideoIcon = "\uE714";
+    private const string AudioIcon = "\uE8D6";
+    private const string DocumentIcon = "\uE8A5";
+    private const string ArchiveIcon = "\uF012";
+    private const string ExecutableIcon = "\uECAA";
+    private const string CodeIcon = "\uE943";
+    private const string FileIcon = "\uE7C3";
+
     public object Convert(object value, Type targetType, object parameter, string language)
     {
         var typeHint = value as string;
         return typeHint switch
         {
-            "App" => "\uE718",
-            "Folder" => "\uE8B7",
-            "Image" => "\uEB9F",
-            "Video" => "\uE714",
-            "Audio" => "\uE8D6",
-            "Document" => "\uE8A5",
-            "Archive" => "\uF012",
-            "Executable" => "\uECAA",
-            "Code" => "\uE943",
-            _ => "\uE7C3" // Default file
+            TypeHints.App => AppIcon,
+            TypeHints.Folder => FolderIcon,
+            TypeHints.Image => ImageIcon,
+            TypeHints.Video => VideoIcon,
+            TypeHints.Audio => AudioIcon,
+            TypeHints.Document => DocumentIcon,
+            TypeHints.Archive => ArchiveIcon,
+            TypeHints.Executable => ExecutableIcon,
+            TypeHints.Code => CodeIcon,
+            _ => FileIcon
         };
     }
 

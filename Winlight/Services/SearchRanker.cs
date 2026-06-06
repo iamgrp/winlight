@@ -65,7 +65,7 @@ internal static class SearchRanker
             score += 80;
         }
 
-        if (normalizedQuery.Length <= 2 && result.TypeHint == "App")
+        if (normalizedQuery.Length <= 2 && result.TypeHint == TypeHints.App)
         {
             score += 120;
         }

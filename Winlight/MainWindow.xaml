@@ -34,8 +34,14 @@
                     <MenuFlyoutSubItem Text="Settings">
                         <ToggleMenuFlyoutItem Text="Run at startup" IsChecked="{x:Bind ViewModel.RunAtStartup, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleStartupCommand}" />
                         <ToggleMenuFlyoutItem Text="Enable Background Indexing" IsChecked="{x:Bind ViewModel.EnableBackgroundIndexing, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexingCommand}" />
-                        <MenuFlyoutItem Text="Indexed Folders..." Click="IndexedFolders_Click" />
-                        <MenuFlyoutItem Text="Launcher Hotkey..." Click="LauncherHotkey_Click" />
+                        <MenuFlyoutSubItem Text="{x:Bind ViewModel.LauncherHotkeyDisplayName, Mode=OneWay}">
+                            <MenuFlyoutItem Text="Alt + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Alt+Space" />
+                            <MenuFlyoutItem Text="Ctrl + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Ctrl+Space" />
+                            <MenuFlyoutItem Text="Ctrl + Alt + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Ctrl+Alt+Space" />
+                            <MenuFlyoutItem Text="Ctrl + Shift + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Ctrl+Shift+Space" />
+                            <MenuFlyoutItem Text="Ctrl + Alt + K" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Ctrl+Alt+K" />
+                            <MenuFlyoutItem Text="Alt + Q" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Alt+Q" />
+                        </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Rebuild Index" Command="{x:Bind ViewModel.RebuildIndexCommand}" />
                     </MenuFlyoutSubItem>

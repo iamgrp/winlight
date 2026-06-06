@@ -84,7 +84,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _settingsStore.Save(_settings);
             if (value)
             {
-                _ = _indexingCoordinator.StartAutomaticIndexingAsync();
+                _ = Task.Run(_indexingCoordinator.StartAutomaticIndexingAsync);
             }
             else
             {
@@ -97,13 +97,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool ShouldShowFirstRun => !_settings.HasCompletedFirstRun;
 
-    public bool UsesCustomIndexedLocations => _settings.UseCustomIndexedLocations;
-
     public string LauncherHotkey => HotkeyGesture.Normalize(_settings.LauncherHotkey).Gesture;
 
-    public static IReadOnlyList<HotkeyOption> SupportedHotkeys => HotkeyGesture.SupportedOptions;
+    public string LauncherHotkeyDisplayName => "Hotkey: " + HotkeyGesture.Normalize(_settings.LauncherHotkey).DisplayName;
 
-    public IReadOnlyList<string> GetIndexedLocations() => DiscoveryRoots.GetConfiguredRoots(_settings);
+    public static IReadOnlyList<HotkeyOption> SupportedHotkeys => HotkeyGesture.SupportedOptions;
 
     public ICommand ToggleStartupCommand { get; }
 
@@ -122,7 +120,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _indexingCoordinator.InitializeSchema();
         if (_enableBackgroundIndexing)
         {
-            _ = _indexingCoordinator.StartAutomaticIndexingAsync();
+            _ = Task.Run(_indexingCoordinator.StartAutomaticIndexingAsync);
         }
         else
         {
@@ -144,30 +142,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         EnableBackgroundIndexing = enableBackgroundIndexing;
     }
 
-    public async Task SaveIndexedLocationsAsync(IEnumerable<string> locations)
-    {
-        _settings.UseCustomIndexedLocations = true;
-        _settings.IndexedLocations = DiscoveryRoots.NormalizeAndDeduplicate(locations).ToList();
-        _settingsStore.Save(_settings);
-
-        if (_enableBackgroundIndexing)
-        {
-            await _indexingCoordinator.RebuildIndexAsync(isAutomatic: false, CancellationToken.None);
-        }
-    }
-
-    public async Task ResetIndexedLocationsAsync()
-    {
-        _settings.UseCustomIndexedLocations = false;
-        _settings.IndexedLocations.Clear();
-        _settingsStore.Save(_settings);
-
-        if (_enableBackgroundIndexing)
-        {
-            await _indexingCoordinator.RebuildIndexAsync(isAutomatic: false, CancellationToken.None);
-        }
-    }
-
     public void SaveLauncherHotkey(string gesture)
     {
         var option = HotkeyGesture.Normalize(gesture);
@@ -179,6 +153,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings.LauncherHotkey = option.Gesture;
         _settingsStore.Save(_settings);
         OnPropertyChanged(nameof(LauncherHotkey));
+        OnPropertyChanged(nameof(LauncherHotkeyDisplayName));
     }
 
     public async Task<bool> SearchAsync(string query, string filter)

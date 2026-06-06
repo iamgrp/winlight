@@ -9,12 +9,32 @@ public static class SearchText
 
     public static string BuildFtsPrefixQuery(string query)
     {
-        var terms = Tokenize(query)
-            .Select(term => term.Replace("\"", "\"\"", StringComparison.Ordinal))
-            .Where(term => term.Length > 0)
-            .Select(term => $"\"{term}\"*");
+        var querySpan = query.AsSpan().Trim();
+        if (querySpan.IsEmpty)
+        {
+            return string.Empty;
+        }
 
-        return string.Join(" AND ", terms);
+        var builder = new StringBuilder(querySpan.Length + 8);
+        foreach (var token in querySpan.Split(' '))
+        {
+            var term = querySpan[token].Trim();
+            if (term.IsEmpty)
+            {
+                continue;
+            }
+
+            if (builder.Length > 0)
+            {
+                builder.Append(" AND ");
+            }
+
+            builder.Append('"');
+            AppendEscapedFtsTerm(builder, term);
+            builder.Append("\"*");
+        }
+
+        return builder.ToString();
     }
 
     public static string EscapeLike(string value)
@@ -90,7 +110,48 @@ public static class SearchText
     }
 
     public static string BuildAcronym(string value)
-        => string.Concat(Tokenize(Normalize(value)).Select(token => token[0]));
+    {
+        var normalized = Normalize(value);
+        if (normalized.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        Span<char> stackBuffer = stackalloc char[Math.Min(normalized.Length, 128)];
+        char[]? rented = null;
+        Span<char> buffer = normalized.Length <= stackBuffer.Length
+            ? stackBuffer
+            : (rented = ArrayPool<char>.Shared.Rent(normalized.Length)).AsSpan(0, normalized.Length);
+
+        try
+        {
+            var written = 0;
+            var nextIsInitial = true;
+            foreach (var character in normalized.AsSpan())
+            {
+                if (character == ' ')
+                {
+                    nextIsInitial = true;
+                    continue;
+                }
+
+                if (nextIsInitial)
+                {
+                    buffer[written++] = character;
+                    nextIsInitial = false;
+                }
+            }
+
+            return buffer[..written].ToString();
+        }
+        finally
+        {
+            if (rented != null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
 
     public static string[] Tokenize(string normalizedValue) =>
         normalizedValue
@@ -119,6 +180,43 @@ public static class SearchText
             return value;
         }
 
-        return string.Concat(value.Where(character => character != ' '));
+        Span<char> stackBuffer = stackalloc char[Math.Min(value.Length, 256)];
+        char[]? rented = null;
+        Span<char> buffer = value.Length <= stackBuffer.Length
+            ? stackBuffer
+            : (rented = ArrayPool<char>.Shared.Rent(value.Length)).AsSpan(0, value.Length);
+
+        try
+        {
+            var written = 0;
+            foreach (var character in value.AsSpan())
+            {
+                if (character != ' ')
+                {
+                    buffer[written++] = character;
+                }
+            }
+
+            return buffer[..written].ToString();
+        }
+        finally
+        {
+            if (rented != null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private static void AppendEscapedFtsTerm(StringBuilder builder, ReadOnlySpan<char> term)
+    {
+        foreach (var character in term)
+        {
+            builder.Append(character);
+            if (character == '"')
+            {
+                builder.Append('"');
+            }
+        }
     }
 }

@@ -6,7 +6,7 @@ namespace Winlight.Tests;
 public sealed class MainViewModelTests
 {
     [Fact]
-    public void CompleteFirstRun_StartIndexing_SavesAndStartsIndexing()
+    public async Task CompleteFirstRun_StartIndexing_SavesAndStartsIndexing()
     {
         var settingsStore = new InMemorySettingsStore(new WinlightSettings());
         var indexingCoordinator = new RecordingIndexingCoordinator();
@@ -16,7 +16,7 @@ public sealed class MainViewModelTests
 
         Assert.True(settingsStore.SavedSettings?.HasCompletedFirstRun);
         Assert.True(settingsStore.SavedSettings?.EnableBackgroundIndexing);
-        Assert.Equal(1, indexingCoordinator.StartCount);
+        Assert.True(await WaitUntilAsync(() => indexingCoordinator.StartCount == 1));
     }
 
     [Fact]
@@ -34,48 +34,6 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task SaveIndexedLocations_CustomizesRootsAndRebuildsWhenIndexingEnabled()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "Winlight.Tests", Guid.NewGuid().ToString("N"));
-        var child = Path.Combine(root, "Child");
-        Directory.CreateDirectory(child);
-        var settingsStore = new InMemorySettingsStore(new WinlightSettings
-        {
-            EnableBackgroundIndexing = true,
-            HasCompletedFirstRun = true
-        });
-        var indexingCoordinator = new RecordingIndexingCoordinator();
-        var viewModel = TestFactory.CreateViewModel(settingsStore, indexingCoordinator);
-
-        await viewModel.SaveIndexedLocationsAsync(new[] { child, root, root + Path.DirectorySeparatorChar });
-
-        Assert.True(settingsStore.SavedSettings?.UseCustomIndexedLocations);
-        var savedLocation = Assert.Single(settingsStore.SavedSettings?.IndexedLocations ?? new List<string>());
-        Assert.Equal(DiscoveryRoots.NormalizeRoot(root), savedLocation, ignoreCase: true);
-        Assert.Equal(1, indexingCoordinator.RebuildCount);
-    }
-
-    [Fact]
-    public async Task ResetIndexedLocations_RestoresDefaultRootsAndRebuildsWhenIndexingEnabled()
-    {
-        var settingsStore = new InMemorySettingsStore(new WinlightSettings
-        {
-            EnableBackgroundIndexing = true,
-            HasCompletedFirstRun = true,
-            UseCustomIndexedLocations = true,
-            IndexedLocations = new List<string> { Path.GetTempPath() }
-        });
-        var indexingCoordinator = new RecordingIndexingCoordinator();
-        var viewModel = TestFactory.CreateViewModel(settingsStore, indexingCoordinator);
-
-        await viewModel.ResetIndexedLocationsAsync();
-
-        Assert.False(settingsStore.SavedSettings?.UseCustomIndexedLocations);
-        Assert.Empty(settingsStore.SavedSettings?.IndexedLocations ?? new List<string>());
-        Assert.Equal(1, indexingCoordinator.RebuildCount);
-    }
-
-    [Fact]
     public void SaveLauncherHotkey_SupportedGesture_PersistsGesture()
     {
         var settingsStore = new InMemorySettingsStore(new WinlightSettings());
@@ -84,6 +42,7 @@ public sealed class MainViewModelTests
         viewModel.SaveLauncherHotkey("Ctrl+Space");
 
         Assert.Equal("Ctrl+Space", settingsStore.SavedSettings?.LauncherHotkey);
+        Assert.Equal("Hotkey: Ctrl + Space", viewModel.LauncherHotkeyDisplayName);
     }
 
     [Fact]
@@ -130,5 +89,21 @@ public sealed class MainViewModelTests
 
         Assert.False(settingsStore.SavedSettings?.EnableBackgroundIndexing);
         Assert.Equal(1, indexingCoordinator.StopCount);
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> predicate)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (predicate())
+            {
+                return true;
+            }
+
+            await Task.Delay(25);
+        }
+
+        return false;
     }
 }

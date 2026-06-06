@@ -2,6 +2,9 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Serilog;
+using System.Windows.Input;
+using Winlight.Infrastructure;
 using Winlight.Models;
 using Winlight.Services;
 using Winlight.ViewModels;
@@ -22,6 +25,7 @@ public sealed partial class MainWindow : WindowEx
         ViewModel = viewModel;
         _hotkeyService = hotkeyService;
         _windowChromeService = windowChromeService;
+        SelectLauncherHotkeyCommand = new ParameterizedRelayCommand(SelectLauncherHotkey);
 
         _hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
@@ -39,6 +43,7 @@ public sealed partial class MainWindow : WindowEx
 
         ConfigurePresenter(appWindow);
         _windowChromeService.ApplyBorderlessChrome(_hwnd);
+        _windowChromeService.HideFromTaskbar(_hwnd);
         AppWindow.IsShownInSwitchers = false;
 
         var scale = _windowChromeService.GetDpiScale(_hwnd);
@@ -53,6 +58,8 @@ public sealed partial class MainWindow : WindowEx
     }
 
     public MainViewModel ViewModel { get; }
+
+    public ICommand SelectLauncherHotkeyCommand { get; }
 
     public double BaseScale { get; private set; } = 1.0;
 
@@ -97,7 +104,8 @@ public sealed partial class MainWindow : WindowEx
 
     private void ToggleVisibility()
     {
-        if (AppWindow.IsVisible)
+        Log.Information("Launcher hotkey invoked. Window visible: {IsVisible}", _windowChromeService.IsVisible(_hwnd));
+        if (_windowChromeService.IsVisible(_hwnd))
         {
             _windowChromeService.Hide(_hwnd);
             return;
@@ -112,20 +120,74 @@ public sealed partial class MainWindow : WindowEx
 
     private void RegisterInitialLauncherHotkey()
     {
-        if (RegisterLauncherHotkey(ViewModel.LauncherHotkey))
+        var requestedHotkey = ViewModel.LauncherHotkey;
+        if (TryRegisterAndSaveLauncherHotkey(requestedHotkey))
         {
             return;
         }
 
-        if (!string.Equals(ViewModel.LauncherHotkey, HotkeyGesture.DefaultGesture, StringComparison.Ordinal)
-            && RegisterLauncherHotkey(HotkeyGesture.DefaultGesture))
+        if (!string.Equals(requestedHotkey, HotkeyGesture.DefaultGesture, StringComparison.Ordinal)
+            && TryRegisterAndSaveLauncherHotkey(HotkeyGesture.DefaultGesture))
         {
-            ViewModel.SaveLauncherHotkey(HotkeyGesture.DefaultGesture);
+            return;
         }
+
+        foreach (var option in MainViewModel.SupportedHotkeys)
+        {
+            if (string.Equals(option.Gesture, requestedHotkey, StringComparison.Ordinal)
+                || string.Equals(option.Gesture, HotkeyGesture.DefaultGesture, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (TryRegisterAndSaveLauncherHotkey(option.Gesture))
+            {
+                return;
+            }
+        }
+
+        Log.Warning("Failed to register any supported launcher hotkey");
     }
 
     private bool RegisterLauncherHotkey(string gesture)
         => _hotkeyService.RegisterHotkey(_hwnd, gesture, () => DispatcherQueue.TryEnqueue(ToggleVisibility));
+
+    private bool TryRegisterAndSaveLauncherHotkey(string gesture)
+    {
+        if (!RegisterLauncherHotkey(gesture))
+        {
+            return false;
+        }
+
+        ViewModel.SaveLauncherHotkey(gesture);
+        Log.Information("Registered launcher hotkey {Gesture}", gesture);
+        return true;
+    }
+
+    private void SelectLauncherHotkey(object? parameter)
+    {
+        if (parameter is not string gesture)
+        {
+            return;
+        }
+
+        var currentHotkey = ViewModel.LauncherHotkey;
+        if (string.Equals(gesture, currentHotkey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (TryRegisterAndSaveLauncherHotkey(gesture))
+        {
+            return;
+        }
+
+        Log.Warning("Selected launcher hotkey {Gesture} is unavailable; restoring {CurrentHotkey}", gesture, currentHotkey);
+        if (!TryRegisterAndSaveLauncherHotkey(currentHotkey))
+        {
+            TryRegisterAndSaveLauncherHotkey(HotkeyGesture.DefaultGesture);
+        }
+    }
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
