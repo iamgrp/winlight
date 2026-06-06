@@ -1,0 +1,55 @@
+name: Release Artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build Winlight.sln -c Release --nologo
+
+      - name: Test
+        run: dotnet test Winlight.sln -c Release --no-restore --no-build --nologo
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Package portable zips
+        shell: pwsh
+        run: ./scripts/package-release.ps1 -Version "${{ github.ref_name }}" -BuildInstaller
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: winlight-portable
+          path: artifacts/release/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Winlight ${{ github.ref_name }}
+          files: artifacts/release/*
+          draft: false
+          prerelease: true
+          body: |
+            Winlight portable builds are currently unsigned. Windows SmartScreen may warn on first launch.
+            If you prefer, you can build the app from source using the documented .NET commands.
+            SHA-256 checksums are provided for the portable zip artifacts.

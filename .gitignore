@@ -10,6 +10,18 @@
 *.sln.docstates
 artifacts/
 
+# Local environment and secrets
+.env
+.env.*
+*.local
+*.secret
+*.secrets
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
 # Build logs
 [Ll]og/
 [Ll]ogs/
@@ -40,7 +52,6 @@ BundleArtifacts/
 
 # Publish output
 publish/
-*.pubxml
 PublishScripts/
 
 # Code analysis and tooling
@@ -48,7 +59,9 @@ _ReSharper*/
 *.DotSettings.user
 *.dotCover
 .idea/
+.codex/
+.agents/
 
 # Generated files
-Generated\ Files/
+Generated Files/
 *_wpftmp.csproj
