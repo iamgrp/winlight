@@ -15,11 +15,13 @@ internal static class SearchResultBatchWriter
         {
             cancellationToken.ThrowIfCancellationRequested();
             batch.Add(result);
-            if (batch.Count >= batchSize)
+            if (batch.Count < batchSize)
             {
-                await writeBatchAsync(batch, cancellationToken).ConfigureAwait(false);
-                batch.Clear();
+                continue;
             }
+
+            await writeBatchAsync(batch, cancellationToken).ConfigureAwait(false);
+            batch.Clear();
         }
 
         if (batch.Count > 0)

@@ -36,7 +36,5 @@ public sealed class IconConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        return DependencyProperty.UnsetValue;
-    }
+        => DependencyProperty.UnsetValue;
 }

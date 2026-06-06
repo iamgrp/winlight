@@ -101,7 +101,6 @@ public sealed class IndexManager : ISearchIndex
                                            Acronym=excluded.Acronym,
                                            LastModified=excluded.LastModified,
                                            LastSeenScanId=COALESCE(excluded.LastSeenScanId, Items.LastSeenScanId);
-
                            """;
 
         await connection.ExecuteAsync(sql, items, transaction).ConfigureAwait(false);
@@ -117,12 +116,10 @@ public sealed class IndexManager : ISearchIndex
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync().ConfigureAwait(false);
             var candidates = (await connection.QueryAsync<SearchResult>("""
-
                                                                                         SELECT Id, Path
                                                                                         FROM Items
                                                                                         WHERE LastSeenScanId IS NULL OR LastSeenScanId <> @ScanId
                                                                                         LIMIT @BatchSize;
-
                                                                         """, new { ScanId = scanId, BatchSize = batchSize }).ConfigureAwait(false)).ToList();
 
             if (candidates.Count == 0)
@@ -201,7 +198,6 @@ public sealed class IndexManager : ISearchIndex
                                        SET UsageCount = COALESCE(UsageCount, 0) + 1,
                                            LastLaunched = @Now
                                        WHERE Id = @Id;
-
                            """;
 
         await connection.ExecuteAsync(sql, new { Id = id, Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }).ConfigureAwait(false);
@@ -214,12 +210,10 @@ public sealed class IndexManager : ISearchIndex
 
         var prefix = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         await connection.ExecuteAsync("""
-
                                                   DELETE FROM Items
                                                   WHERE Id = @Path
                                                      OR Path = @Path
                                                      OR Path LIKE @Prefix ESCAPE '\';
-
                                       """, new
         {
             Path = path,
@@ -235,7 +229,6 @@ public sealed class IndexManager : ISearchIndex
         var candidateQuery = IndexCandidateQuery.Create(query, CandidateLimit);
         var filterClause = GetFilterClause(filter);
         var sql = $"""
-
                                SELECT
                                    i.Id,
                                    i.Title,
@@ -254,7 +247,6 @@ public sealed class IndexManager : ISearchIndex
                                WHERE ({candidateQuery.WhereClause})
                                  {filterClause}
                                LIMIT @CandidateLimit;
-
                    """;
 
         var results = await connection.QueryAsync<SearchResult>(sql, candidateQuery).ConfigureAwait(false);

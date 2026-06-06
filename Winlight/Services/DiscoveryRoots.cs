@@ -1,3 +1,5 @@
+using Winlight.Settings;
+
 namespace Winlight.Services;
 
 public static class DiscoveryRoots

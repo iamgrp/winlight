@@ -6,6 +6,7 @@ using Serilog;
 using Winlight.Infrastructure;
 using Winlight.Models;
 using Winlight.Services;
+using Winlight.Settings;
 
 namespace Winlight.ViewModels;
 
@@ -49,7 +50,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public ObservableCollection<SearchResult> Results { get; } = new();
+    public ObservableCollection<SearchResult> Results { get; } = [];
 
     public bool RunAtStartup
     {

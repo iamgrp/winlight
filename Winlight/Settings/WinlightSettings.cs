@@ -1,6 +1,6 @@
 using Winlight.Services;
 
-namespace Winlight;
+namespace Winlight.Settings;
 
 public sealed class WinlightSettings
 {

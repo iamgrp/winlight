@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Serilog;
 using Winlight.Services;
+using Winlight.Settings;
 using Winlight.ViewModels;
 
 namespace Winlight;

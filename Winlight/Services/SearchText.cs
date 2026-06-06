@@ -119,7 +119,7 @@ public static class SearchText
 
         Span<char> stackBuffer = stackalloc char[Math.Min(normalized.Length, 128)];
         char[]? rented = null;
-        Span<char> buffer = normalized.Length <= stackBuffer.Length
+        var buffer = normalized.Length <= stackBuffer.Length
             ? stackBuffer
             : (rented = ArrayPool<char>.Shared.Rent(normalized.Length)).AsSpan(0, normalized.Length);
 
@@ -135,11 +135,13 @@ public static class SearchText
                     continue;
                 }
 
-                if (nextIsInitial)
+                if (!nextIsInitial)
                 {
-                    buffer[written++] = character;
-                    nextIsInitial = false;
+                    continue;
                 }
+
+                buffer[written++] = character;
+                nextIsInitial = false;
             }
 
             return buffer[..written].ToString();
@@ -182,7 +184,7 @@ public static class SearchText
 
         Span<char> stackBuffer = stackalloc char[Math.Min(value.Length, 256)];
         char[]? rented = null;
-        Span<char> buffer = value.Length <= stackBuffer.Length
+        var buffer = value.Length <= stackBuffer.Length
             ? stackBuffer
             : (rented = ArrayPool<char>.Shared.Rent(value.Length)).AsSpan(0, value.Length);
 

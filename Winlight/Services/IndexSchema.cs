@@ -11,24 +11,25 @@ internal static class IndexSchema
         connection.Execute("PRAGMA journal_mode = 'wal';");
         connection.Execute("PRAGMA busy_timeout = 5000;");
 
-        connection.Execute(@"
-            CREATE TABLE IF NOT EXISTS Items (
-                Id TEXT PRIMARY KEY,
-                Title TEXT NOT NULL,
-                Subtitle TEXT,
-                Path TEXT NOT NULL,
-                TypeHint TEXT NOT NULL,
-                Extension TEXT,
-                ParentPath TEXT,
-                NormalizedTitle TEXT,
-                NormalizedPath TEXT,
-                Acronym TEXT,
-                LastModified INTEGER,
-                LastLaunched INTEGER,
-                UsageCount INTEGER DEFAULT 0,
-                LastSeenScanId TEXT
-            );
-        ");
+        connection.Execute("""
+                                       CREATE TABLE IF NOT EXISTS Items (
+                                           Id TEXT PRIMARY KEY,
+                                           Title TEXT NOT NULL,
+                                           Subtitle TEXT,
+                                           Path TEXT NOT NULL,
+                                           TypeHint TEXT NOT NULL,
+                                           Extension TEXT,
+                                           ParentPath TEXT,
+                                           NormalizedTitle TEXT,
+                                           NormalizedPath TEXT,
+                                           Acronym TEXT,
+                                           LastModified INTEGER,
+                                           LastLaunched INTEGER,
+                                           UsageCount INTEGER DEFAULT 0,
+                                           LastSeenScanId TEXT
+                                       );
+
+                           """);
 
         EnsureColumn(connection, "Extension", "TEXT");
         EnsureColumn(connection, "ParentPath", "TEXT");
@@ -61,25 +62,25 @@ internal static class IndexSchema
 
     private static void EnsureSearchMetadata(SqliteConnection connection)
     {
-        var rows = connection.Query<SearchResult>(@"
-            SELECT Id, Title, Path
-            FROM Items
-            WHERE NormalizedTitle IS NULL
-               OR NormalizedTitle = ''
-               OR NormalizedPath IS NULL
-               OR NormalizedPath = ''
-               OR Acronym IS NULL;
-        ");
+        var rows = connection.Query<SearchResult>("""
+                                                              SELECT Id, Title, Path
+                                                              FROM Items
+                                                              WHERE NormalizedTitle IS NULL
+                                                                 OR NormalizedTitle = ''
+                                                                 OR NormalizedPath IS NULL
+                                                                 OR NormalizedPath = ''
+                                                                 OR Acronym IS NULL;
+                                                  """);
 
         foreach (var row in rows)
         {
-            connection.Execute(@"
-                UPDATE Items
-                SET NormalizedTitle = @NormalizedTitle,
-                    NormalizedPath = @NormalizedPath,
-                    Acronym = @Acronym
-                WHERE Id = @Id;
-            ", new
+            connection.Execute("""
+                                               UPDATE Items
+                                               SET NormalizedTitle = @NormalizedTitle,
+                                                   NormalizedPath = @NormalizedPath,
+                                                   Acronym = @Acronym
+                                               WHERE Id = @Id;
+                               """, new
             {
                 row.Id,
                 NormalizedTitle = SearchText.Normalize(row.Title),
@@ -102,30 +103,31 @@ internal static class IndexSchema
             connection.Execute("DROP TABLE IF EXISTS ItemsSearch;");
         }
 
-        connection.Execute(@"
-            CREATE VIRTUAL TABLE IF NOT EXISTS ItemsSearch USING fts5(
-                Title,
-                Subtitle,
-                Path,
-                content='Items',
-                content_rowid='rowid'
-            );
-        ");
+        connection.Execute("""
+                                       CREATE VIRTUAL TABLE IF NOT EXISTS ItemsSearch USING fts5(
+                                           Title,
+                                           Subtitle,
+                                           Path,
+                                           content='Items',
+                                           content_rowid='rowid'
+                                       );
+                           """);
 
-        connection.Execute(@"
-            CREATE TRIGGER IF NOT EXISTS Items_ai AFTER INSERT ON Items BEGIN
-                INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
-            END;
+        connection.Execute("""
+                                       CREATE TRIGGER IF NOT EXISTS Items_ai AFTER INSERT ON Items BEGIN
+                                           INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
+                                       END;
 
-            CREATE TRIGGER IF NOT EXISTS Items_ad AFTER DELETE ON Items BEGIN
-                INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
-            END;
+                                       CREATE TRIGGER IF NOT EXISTS Items_ad AFTER DELETE ON Items BEGIN
+                                           INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
+                                       END;
 
-            CREATE TRIGGER IF NOT EXISTS Items_au AFTER UPDATE ON Items BEGIN
-                INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
-                INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
-            END;
-        ");
+                                       CREATE TRIGGER IF NOT EXISTS Items_au AFTER UPDATE ON Items BEGIN
+                                           INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
+                                           INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
+                                       END;
+
+                           """);
 
         if (shouldRebuild)
         {

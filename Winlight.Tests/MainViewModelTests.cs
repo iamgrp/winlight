@@ -1,4 +1,5 @@
 using Winlight.Services;
+using Winlight.Settings;
 using Xunit;
 
 namespace Winlight.Tests;

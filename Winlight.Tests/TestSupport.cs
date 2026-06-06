@@ -1,5 +1,6 @@
 using Winlight.Models;
 using Winlight.Services;
+using Winlight.Settings;
 using Winlight.ViewModels;
 
 namespace Winlight.Tests;

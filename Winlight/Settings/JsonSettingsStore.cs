@@ -2,9 +2,9 @@ using System.Text.Json;
 using Serilog;
 using Winlight.Services;
 
-namespace Winlight;
+namespace Winlight.Settings;
 
-public sealed class JsonSettingsStore : ISettingsStore
+public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsStore
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
     private static readonly string DefaultSettingsFile = Path.Combine(
@@ -12,12 +12,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         "Winlight",
         "config.json");
 
-    private readonly string _settingsFile;
-
-    public JsonSettingsStore(string? settingsFile = null)
-    {
-        _settingsFile = settingsFile ?? DefaultSettingsFile;
-    }
+    private readonly string _settingsFile = settingsFile ?? DefaultSettingsFile;
 
     public WinlightSettings Load()
     {

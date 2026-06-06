@@ -9,12 +9,9 @@ public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canEx
 
     public event EventHandler? CanExecuteChanged;
 
-    public bool CanExecute(object? parameter)
-    {
-        return !_isExecuting && (canExecute?.Invoke() ?? true);
-    }
+    public bool CanExecute(object? parameter) => !_isExecuting && (canExecute?.Invoke() ?? true);
 
-    public async void Execute(object? parameter)
+    public void Execute(object? parameter)
     {
         if (!CanExecute(parameter))
         {
@@ -23,9 +20,14 @@ public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canEx
 
         _isExecuting = true;
         NotifyCanExecuteChanged();
+        _ = ExecuteCoreAsync();
+    }
+
+    private async Task ExecuteCoreAsync()
+    {
         try
         {
-            await executeAsync();
+            await executeAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
