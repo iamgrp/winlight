@@ -37,7 +37,6 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
 
         _automaticIndexingEnabled = true;
         await RebuildIndexAsync().ConfigureAwait(false);
-        EnsureFileWatcher();
         StartPeriodicReconciliation();
     }
 
@@ -77,22 +76,33 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         try
         {
             activeCancellationToken.ThrowIfCancellationRequested();
+            StopFileWatcher();
             indexManager.Initialize();
 
             var scanId = indexManager.BeginScan();
             var apps = await Task.Run(() => appIndexer.GetApps().ToList(), activeCancellationToken).ConfigureAwait(false);
             await InsertBatchAsync(apps, scanId, activeCancellationToken).ConfigureAwait(false);
 
-            await Task.Run(
-                async () => await SearchResultBatchWriter.WriteAsync(
-                    fileIndexer.EnumerateFilesAndFolders(),
-                    IndexBatchSize,
-                    (batch, token) => InsertBatchAsync(batch, scanId, token),
-                    activeCancellationToken).ConfigureAwait(false),
-                activeCancellationToken).ConfigureAwait(false);
+            var roots = fileIndexer.GetIndexRoots();
+            Log.Information("Index rebuild started for {RootCount} root(s): {Roots}", roots.Count, string.Join(", ", roots));
+            var completedRoots = new List<string>();
+            foreach (var root in roots)
+            {
+                activeCancellationToken.ThrowIfCancellationRequested();
+                Log.Information("Indexing root {Root}", root);
+                await Task.Run(
+                    async () => await SearchResultBatchWriter.WriteAsync(
+                        fileIndexer.EnumerateRoots([root]),
+                        IndexBatchSize,
+                        (batch, token) => InsertBatchAsync(batch, scanId, token),
+                        activeCancellationToken).ConfigureAwait(false),
+                    activeCancellationToken).ConfigureAwait(false);
+                completedRoots.Add(root);
+                Log.Information("Completed indexing root {Root}", root);
+            }
 
-            var pruned = await indexManager.PruneMissingFromScanAsync(scanId).ConfigureAwait(false);
-            Log.Information("Index rebuild completed. ScanId={ScanId}; Pruned={Pruned}", scanId, pruned);
+            var pruned = await indexManager.PruneMissingFromScanAsync(scanId, completedRoots).ConfigureAwait(false);
+            Log.Information("Index rebuild completed. ScanId={ScanId}; Roots={RootCount}; Pruned={Pruned}", scanId, completedRoots.Count, pruned);
 
             EnsureFileWatcher(recreate: true);
         }
@@ -167,6 +177,12 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         return indexManager.InsertOrUpdateAsync(batch, scanId);
     }
 
+    private void StopFileWatcher()
+    {
+        _fileWatcher?.Dispose();
+        _fileWatcher = null;
+    }
+
     private void EnsureFileWatcher(bool recreate = false)
     {
         if (_disposed || !_automaticIndexingEnabled)
@@ -174,10 +190,9 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             return;
         }
 
-        if (recreate && _fileWatcher != null)
+        if (recreate)
         {
-            _fileWatcher.Dispose();
-            _fileWatcher = null;
+            StopFileWatcher();
         }
 
         if (_fileWatcher != null)
@@ -199,8 +214,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         _indexingCancellation?.Cancel();
         _indexingCancellation?.Dispose();
         _indexingCancellation = null;
-        _fileWatcher?.Dispose();
-        _fileWatcher = null;
+        StopFileWatcher();
         _reconciliationTimer?.Dispose();
         _reconciliationTimer = null;
     }

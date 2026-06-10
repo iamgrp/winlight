@@ -38,8 +38,8 @@ public sealed class JsonSettingsStoreTests
         Assert.True(loaded.RunAtStartup);
         Assert.True(loaded.EnableBackgroundIndexing);
         Assert.True(loaded.HasCompletedFirstRun);
-        Assert.True(loaded.UseCustomIndexedLocations);
-        Assert.Equal(saved.IndexedLocations, loaded.IndexedLocations);
+        Assert.False(loaded.UseCustomIndexedLocations);
+        Assert.Empty(loaded.IndexedLocations);
         Assert.Equal("Ctrl+Space", loaded.LauncherHotkey);
     }
 

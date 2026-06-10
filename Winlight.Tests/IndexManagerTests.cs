@@ -119,6 +119,35 @@ public sealed class IndexManagerTests
     }
 
     [Fact]
+    public async Task StaleScanPruning_WhenRootsScoped_OnlyPrunesWithinScannedRoots()
+    {
+        var index = TestFactory.CreateIndex();
+        var scannedRoot = Path.Combine(Path.GetTempPath(), "Winlight.Tests", Guid.NewGuid().ToString("N"));
+        var otherRoot = Path.Combine(Path.GetTempPath(), "Winlight.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scannedRoot);
+        Directory.CreateDirectory(otherRoot);
+        var scannedPath = Path.Combine(scannedRoot, "scanned.txt");
+        var otherPath = Path.Combine(otherRoot, "other.txt");
+        await File.WriteAllTextAsync(scannedPath, "scanned");
+        await File.WriteAllTextAsync(otherPath, "other");
+
+        var oldScan = index.BeginScan();
+        await index.InsertOrUpdateAsync(new[]
+        {
+            TestFactory.ResultAtPath("scanned", "scanned.txt", "File", scannedPath),
+            TestFactory.ResultAtPath("other", "other.txt", "File", otherPath)
+        }, oldScan);
+
+        var newScan = index.BeginScan();
+        var pruned = await index.PruneMissingFromScanAsync(newScan, [scannedRoot]);
+
+        Assert.Equal(0, pruned);
+
+        var otherResults = await index.SearchAsync("other", "All");
+        Assert.Contains(otherResults, result => result.Id == "other");
+    }
+
+    [Fact]
     public async Task StaleScanPruning_RemovesDeletedPaths()
     {
         var index = TestFactory.CreateIndex();

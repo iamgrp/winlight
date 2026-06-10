@@ -7,22 +7,19 @@ namespace Winlight.Tests;
 public sealed class FileIndexerTests
 {
     [Fact]
-    public void GetIndexRoots_CustomSettings_ReturnsConfiguredRoots()
+    public void GetIndexRoots_OrdersNonSystemDrivesBeforeSystemDrive()
     {
-        var root = CreateTempDirectory();
-        var nested = Path.Combine(root, "Nested");
-        Directory.CreateDirectory(nested);
-        var settingsStore = new InMemorySettingsStore(new WinlightSettings
-        {
-            UseCustomIndexedLocations = true,
-            IndexedLocations = [nested, root]
-        });
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings());
         var indexer = new FileIndexer(settingsStore);
+        var systemDrive = DiscoveryRoots.NormalizeRoot(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
+        var roots = indexer.GetIndexRoots().Where(root => root.EndsWith(@":\", StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var roots = indexer.GetIndexRoots();
+        if (roots.Count < 2)
+        {
+            return;
+        }
 
-        var rootPath = Assert.Single(roots);
-        Assert.Equal(DiscoveryRoots.NormalizeRoot(root), rootPath, ignoreCase: true);
+        Assert.Equal(systemDrive, roots[^1], ignoreCase: true);
     }
 
     [Fact]
@@ -42,6 +39,26 @@ public sealed class FileIndexerTests
 
         Assert.Contains(results, result => result.Path == visibleFile);
         Assert.DoesNotContain(results, result => result.Path == hiddenFile);
+    }
+
+    [Fact]
+    public async Task EnumerateDirectory_SkipsNodeModulesSubtree_IndexesSiblingFolder()
+    {
+        var root = CreateTempDirectory();
+        var nodeModules = Path.Combine(root, "node_modules");
+        var package = Path.Combine(nodeModules, "react");
+        Directory.CreateDirectory(package);
+        await File.WriteAllTextAsync(Path.Combine(package, "index.js"), "package");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(docs);
+        var docFile = Path.Combine(docs, "readme-alpha.txt");
+        await File.WriteAllTextAsync(docFile, "readme");
+        var indexer = new FileIndexer();
+
+        var results = indexer.EnumerateDirectory(root, isExplicitRoot: true).ToList();
+
+        Assert.Contains(results, result => result.Path == docFile);
+        Assert.DoesNotContain(results, result => result.Path.Contains("node_modules", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

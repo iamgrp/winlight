@@ -45,10 +45,16 @@ public static class IndexedItemFactory
         {
             if (Directory.Exists(path))
             {
+                var title = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrEmpty(title))
+                {
+                    title = Path.GetPathRoot(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? path;
+                }
+
                 return new SearchResult
                 {
                     Id = path,
-                    Title = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    Title = title,
                     Subtitle = Path.GetDirectoryName(path) ?? string.Empty,
                     Path = path,
                     TypeHint = TypeHints.Folder,

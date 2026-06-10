@@ -26,8 +26,9 @@ public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsSt
         try
         {
             var json = File.ReadAllText(_settingsFile);
-            var settings = JsonSerializer.Deserialize<WinlightSettings>(json);
-            return settings ?? new WinlightSettings();
+            var settings = JsonSerializer.Deserialize<WinlightSettings>(json) ?? new WinlightSettings();
+            NormalizeLegacySettings(settings);
+            return settings;
         }
         catch (Exception ex)
         {
@@ -49,6 +50,13 @@ public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsSt
         {
             Log.Warning(ex, "Failed to save settings to {SettingsFile}", _settingsFile);
         }
+    }
+
+    private static void NormalizeLegacySettings(WinlightSettings settings)
+    {
+        // The indexed-folders UI was removed; always use drive-based discovery roots.
+        settings.UseCustomIndexedLocations = false;
+        settings.IndexedLocations.Clear();
     }
 
     private void EnsureSettingsFolder()

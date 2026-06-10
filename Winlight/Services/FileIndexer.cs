@@ -1,4 +1,5 @@
 using Winlight.Models;
+using Winlight.Settings;
 using Serilog;
 
 namespace Winlight.Services;
@@ -7,21 +8,23 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
 {
     public IReadOnlyList<string> GetIndexRoots()
     {
-        return settingsStore == null
-            ? DiscoveryRoots.GetDefaultRoots()
-            : DiscoveryRoots.GetConfiguredRoots(settingsStore.Load());
+        var settings = settingsStore?.Load() ?? new WinlightSettings();
+        return DiscoveryRoots.GetConfiguredRoots(settings);
     }
 
     public IEnumerable<SearchResult> EnumerateFilesAndFolders()
+        => EnumerateRoots(GetIndexRoots());
+
+    public IEnumerable<SearchResult> EnumerateRoots(IEnumerable<string> roots)
     {
-        foreach (var folder in GetIndexRoots())
+        foreach (var folder in DiscoveryRoots.OrderRootsForIndexing(DiscoveryRoots.NormalizeAndDeduplicate(roots)))
         {
             if (!Directory.Exists(folder))
             {
                 continue;
             }
 
-            foreach (var item in EnumerateDirectory(folder, true))
+            foreach (var item in EnumerateDirectory(folder, isExplicitRoot: true))
             {
                 yield return item;
             }
@@ -29,6 +32,9 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
     }
 
     public IEnumerable<SearchResult> EnumerateDirectory(string root, bool isExplicitRoot)
+        => EnumerateDirectory(root, indexRoot: root, isExplicitRoot: isExplicitRoot);
+
+    private static IEnumerable<SearchResult> EnumerateDirectory(string root, string indexRoot, bool isExplicitRoot)
     {
         var pending = new Stack<(string Path, bool IsExplicitRoot)>();
         pending.Push((root, isExplicitRoot));
@@ -51,6 +57,11 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
             {
                 continue;
             }
+            catch (IOException ex)
+            {
+                Log.Debug(ex, "Skipped inaccessible directory {Dir}", dir);
+                continue;
+            }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Failed to read directory info for {Dir}", dir);
@@ -62,7 +73,7 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
                 yield return directoryItem;
             }
 
-            foreach (var file in SafeEnumerate(dir, Directory.EnumerateFiles, "files"))
+            foreach (var file in SafeEnumerate(dir, FileSystemEnumeration.EnumerateFiles, "files"))
             {
                 var item = IndexedItemFactory.Create(file);
                 if (item != null)
@@ -71,8 +82,13 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
                 }
             }
 
-            foreach (var subDirectory in SafeEnumerate(dir, Directory.EnumerateDirectories, "subdirectories"))
+            foreach (var subDirectory in SafeEnumerate(dir, FileSystemEnumeration.EnumerateDirectories, "subdirectories"))
             {
+                if (FileSystemEnumeration.ShouldSkipDescendantDirectory(subDirectory, indexRoot))
+                {
+                    continue;
+                }
+
                 pending.Push((subDirectory, false));
             }
         }
@@ -87,8 +103,14 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
         {
             return enumerate(directory).ToArray();
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            Log.Debug(ex, "Skipped unauthorized {Description} in {Dir}", description, directory);
+            return [];
+        }
+        catch (IOException ex)
+        {
+            Log.Debug(ex, "Skipped inaccessible {Description} in {Dir}", description, directory);
             return [];
         }
         catch (Exception ex)

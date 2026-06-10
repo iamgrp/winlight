@@ -9,7 +9,7 @@ internal static class IndexSchema
     public static void Initialize(SqliteConnection connection)
     {
         connection.Execute("PRAGMA journal_mode = 'wal';");
-        connection.Execute("PRAGMA busy_timeout = 5000;");
+        connection.Execute("PRAGMA busy_timeout = 30000;");
 
         connection.Execute("""
                                        CREATE TABLE IF NOT EXISTS Items (
