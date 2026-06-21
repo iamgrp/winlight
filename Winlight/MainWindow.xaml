@@ -27,8 +27,7 @@
         </Grid.RowDefinitions>
 
         <tray:TaskbarIcon x:Name="TrayIcon"
-                          ToolTipText="Winlight"
-                          IconSource="/Assets/AppIcon.ico">
+                          ToolTipText="Winlight">
             <tray:TaskbarIcon.ContextFlyout>
                 <MenuFlyout>
                     <MenuFlyoutSubItem Text="Settings">

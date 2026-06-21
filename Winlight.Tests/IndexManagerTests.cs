@@ -206,4 +206,67 @@ public sealed class IndexManagerTests
         Assert.Equal("target", results[0].Id);
         Assert.True(stopwatch.ElapsedMilliseconds < 2_000, $"Synthetic query took too long: {stopwatch.ElapsedMilliseconds}ms");
     }
+
+    [Fact]
+    public async Task RepeatedSearch_CompletesQuickly()
+    {
+        var index = TestFactory.CreateIndex();
+        var scanId = index.BeginScan();
+        var rows = Enumerable.Range(0, 5_000)
+            .Select(i => TestFactory.Result($"file-{i}", $"Project File {i:D5}.txt", "File"));
+
+        foreach (var batch in rows.Chunk(1_000))
+        {
+            await index.InsertOrUpdateAsync(batch, scanId);
+        }
+
+        await index.InsertOrUpdateAsync(new[] { TestFactory.Result("target", "Zebra Launch Target.txt", "App") }, scanId);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 10; i++)
+        {
+            var results = await index.SearchAsync("zlt", "All");
+            Assert.NotEmpty(results);
+        }
+
+        stopwatch.Stop();
+        Assert.True(stopwatch.ElapsedMilliseconds < 500, $"Repeated searches took too long: {stopwatch.ElapsedMilliseconds}ms");
+    }
+
+    [Fact]
+    public async Task RepeatedSearch_ReusesSingleReadConnection()
+    {
+        var index = TestFactory.CreateIndex();
+        await index.InsertOrUpdateAsync(TestFactory.SampleResults());
+
+        for (var i = 0; i < 5; i++)
+        {
+            await index.SearchAsync("alpha", "All");
+        }
+
+        Assert.Equal(1, index.ReadConnectionOpenCount);
+    }
+
+    [Fact]
+    public async Task BroadMatchQuery_OnLargeIndex_StaysResponsive()
+    {
+        var index = TestFactory.CreateIndex();
+        var scanId = index.BeginScan();
+        var rows = Enumerable.Range(0, 40_000)
+            .Select(i => TestFactory.Result($"file-{i}", $"Project Document {i:D6} Report.txt", "File"));
+
+        foreach (var batch in rows.Chunk(5_000))
+        {
+            await index.InsertOrUpdateAsync(batch, scanId);
+        }
+
+        await index.SearchAsync("report", "All");
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var results = await index.SearchAsync("report", "All");
+        stopwatch.Stop();
+
+        Assert.NotEmpty(results);
+        Assert.True(stopwatch.ElapsedMilliseconds < 1_500, $"Broad query on large index took too long: {stopwatch.ElapsedMilliseconds}ms");
+    }
 }

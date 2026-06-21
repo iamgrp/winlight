@@ -30,6 +30,7 @@ public sealed partial class MainWindow : WindowEx
         _hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
+        appWindow.SetIcon(AppAssets.ApplicationIconPath);
 
         var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
         if (displayArea != null)
@@ -38,6 +39,7 @@ public sealed partial class MainWindow : WindowEx
         }
 
         InitializeComponent();
+        ConfigureTrayIcon();
         RootGrid.Loaded += RootGrid_Loaded;
         Activated += MainWindow_Activated;
 
@@ -192,6 +194,7 @@ public sealed partial class MainWindow : WindowEx
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         _hotkeyService.Dispose();
+        DisposeTrayIcon();
         TrayIcon?.Dispose();
         ViewModel.Dispose();
     }
@@ -210,6 +213,8 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
+    private bool _resultsPanelVisible;
+
     private async void SearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {
         await UpdateSearchAsync();
@@ -217,22 +222,32 @@ public sealed partial class MainWindow : WindowEx
 
     private async Task UpdateSearchAsync()
     {
-        var applied = await ViewModel.SearchAsync(SearchInput.Text, GetActiveFilter());
+        var query = SearchInput.Text;
+        var applied = await ViewModel.SearchAsync(query, GetActiveFilter());
         if (!applied)
         {
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(SearchInput.Text) && ViewModel.Results.Count > 0)
+        var shouldShowResults = !string.IsNullOrWhiteSpace(query) && ViewModel.Results.Count > 0;
+        if (shouldShowResults)
         {
-            ResultsContainer.Visibility = Visibility.Visible;
+            if (!_resultsPanelVisible)
+            {
+                ResultsContainer.Visibility = Visibility.Visible;
+                ResizeWindow((int)(1024 * BaseScale), (int)(600 * BaseScale));
+                _resultsPanelVisible = true;
+            }
+
             ResultsList.SelectedIndex = 0;
-            ResizeWindow((int)(1024 * BaseScale), (int)(600 * BaseScale));
+            return;
         }
-        else
+
+        if (_resultsPanelVisible)
         {
             ResultsContainer.Visibility = Visibility.Collapsed;
             ResizeWindow((int)(1024 * BaseScale), (int)(TopBarHeight + 48 * BaseScale));
+            _resultsPanelVisible = false;
         }
     }
 

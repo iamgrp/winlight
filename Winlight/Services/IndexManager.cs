@@ -5,12 +5,16 @@ using Winlight.Models;
 
 namespace Winlight.Services;
 
-public sealed class IndexManager : ISearchIndex
+public sealed class IndexManager : ISearchIndex, IDisposable
 {
     private const int CandidateLimit = 500;
     private const int BusyRetryCount = 8;
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly SemaphoreSlim _readLock = new(1, 1);
+    private SqliteConnection? _readConnection;
+
+    internal int ReadConnectionOpenCount { get; private set; }
 
     public IndexManager(string? dbPath = null)
     {
@@ -34,6 +38,13 @@ public sealed class IndexManager : ISearchIndex
         }
 
         _connectionString = CreateConnectionString(databasePath).ConnectionString;
+    }
+
+    public void Dispose()
+    {
+        _writeLock.Dispose();
+        _readLock.Dispose();
+        _readConnection?.Dispose();
     }
 
     public void Initialize()
@@ -253,44 +264,72 @@ public sealed class IndexManager : ISearchIndex
 
     private async Task<List<SearchResult>> QueryCandidatesAsync(string query, string filter)
     {
-        await using var connection = new SqliteConnection(_connectionString);
+        await _readLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var connection = await GetReadConnectionAsync().ConfigureAwait(false);
+            var candidateQuery = IndexCandidateQuery.Create(query, CandidateLimit);
+            var filterClause = GetFilterClause(filter);
+            var sql = $"""
+                                   SELECT
+                                       i.Id,
+                                       i.Title,
+                                       COALESCE(i.Subtitle, '') AS Subtitle,
+                                       i.Path,
+                                       i.TypeHint,
+                                       COALESCE(i.Extension, '') AS Extension,
+                                       COALESCE(i.ParentPath, '') AS ParentPath,
+                                       COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
+                                       COALESCE(i.NormalizedPath, '') AS NormalizedPath,
+                                       COALESCE(i.Acronym, '') AS Acronym,
+                                       COALESCE(i.LastModified, 0) AS LastModified,
+                                       COALESCE(i.LastLaunched, 0) AS LastLaunched,
+                                       COALESCE(i.UsageCount, 0) AS UsageCount
+                                   FROM Items i
+                                   WHERE ({candidateQuery.WhereClause})
+                                     {filterClause}
+                                   ORDER BY
+                                       CASE
+                                           WHEN i.NormalizedTitle = @NormalizedQuery THEN 1
+                                           WHEN i.NormalizedTitle LIKE @PrefixQuery ESCAPE '\' THEN 2
+                                           WHEN i.Acronym LIKE @PrefixQuery ESCAPE '\' THEN 2
+                                           WHEN i.NormalizedTitle LIKE @ContainsQuery ESCAPE '\' THEN 3
+                                           WHEN i.NormalizedPath LIKE @ContainsQuery ESCAPE '\' THEN 4
+                                           ELSE 5
+                                       END
+                                   LIMIT @CandidateLimit;
+                       """;
+
+            var results = await connection.QueryAsync<SearchResult>(sql, candidateQuery).ConfigureAwait(false);
+            return results.ToList();
+        }
+        finally
+        {
+            _readLock.Release();
+        }
+    }
+
+    private async Task<SqliteConnection> GetReadConnectionAsync()
+    {
+        if (_readConnection is { State: System.Data.ConnectionState.Open })
+        {
+            return _readConnection;
+        }
+
+        _readConnection?.Dispose();
+        var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
+        await ApplyReadPerformancePragmasAsync(connection).ConfigureAwait(false);
+        _readConnection = connection;
+        ReadConnectionOpenCount++;
+        return connection;
+    }
 
-        var candidateQuery = IndexCandidateQuery.Create(query, CandidateLimit);
-        var filterClause = GetFilterClause(filter);
-        var sql = $"""
-                               SELECT
-                                   i.Id,
-                                   i.Title,
-                                   COALESCE(i.Subtitle, '') AS Subtitle,
-                                   i.Path,
-                                   i.TypeHint,
-                                   COALESCE(i.Extension, '') AS Extension,
-                                   COALESCE(i.ParentPath, '') AS ParentPath,
-                                   COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
-                                   COALESCE(i.NormalizedPath, '') AS NormalizedPath,
-                                   COALESCE(i.Acronym, '') AS Acronym,
-                                   COALESCE(i.LastModified, 0) AS LastModified,
-                                   COALESCE(i.LastLaunched, 0) AS LastLaunched,
-                                   COALESCE(i.UsageCount, 0) AS UsageCount
-                               FROM Items i
-                               WHERE ({candidateQuery.WhereClause})
-                                 {filterClause}
-                               ORDER BY
-                                   CASE
-                                       WHEN i.NormalizedTitle = @NormalizedQuery THEN 1
-                                       WHEN i.NormalizedTitle LIKE @PrefixQuery ESCAPE '\' THEN 2
-                                       WHEN i.Acronym LIKE @PrefixQuery ESCAPE '\' THEN 2
-                                       WHEN i.NormalizedTitle LIKE @ContainsQuery ESCAPE '\' THEN 3
-                                       WHEN i.NormalizedPath LIKE @ContainsQuery ESCAPE '\' THEN 4
-                                       ELSE 5
-                                   END
-                               LIMIT @CandidateLimit;
-                   """;
-
-        var results = await connection.QueryAsync<SearchResult>(sql, candidateQuery).ConfigureAwait(false);
-
-        return results.ToList();
+    private static async Task ApplyReadPerformancePragmasAsync(SqliteConnection connection)
+    {
+        await connection.ExecuteAsync("PRAGMA temp_store = MEMORY;").ConfigureAwait(false);
+        await connection.ExecuteAsync("PRAGMA cache_size = -16384;").ConfigureAwait(false);
+        await connection.ExecuteAsync("PRAGMA mmap_size = 268435456;").ConfigureAwait(false);
     }
 
     private static bool PathStillExists(string path)
