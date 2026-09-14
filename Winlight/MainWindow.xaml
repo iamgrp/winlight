@@ -92,12 +92,6 @@
         <!-- Results Container -->
         <Border x:Name="ResultsContainer" Grid.Row="1" Margin="0,16,0,0" CornerRadius="16" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF" Visibility="Collapsed">
             <ListView x:Name="ResultsList" AutomationProperties.Name="Search results" Margin="8" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="ResultsList_ItemClick" KeyDown="ResultsList_KeyDown" ShowsScrollingPlaceholders="False">
-                <ListView.ItemContainerTransitions>
-                    <TransitionCollection>
-                        <AddDeleteThemeTransition />
-                        <RepositionThemeTransition IsStaggeringEnabled="False" />
-                    </TransitionCollection>
-                </ListView.ItemContainerTransitions>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="models:SearchResult">
                         <Grid Padding="12,8">

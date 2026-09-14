@@ -76,6 +76,37 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
+    public async Task InvalidateSearch_InFlightSearchCompletes_DoesNotApplyStaleResults()
+    {
+        var searchIndex = new ScriptedSearchIndex();
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings());
+        var viewModel = TestFactory.CreateViewModel(settingsStore, new RecordingIndexingCoordinator(), searchIndex);
+
+        var search = viewModel.SearchAsync("alpha", "All");
+        viewModel.InvalidateSearch();
+        searchIndex.CompleteSearch(0, TestFactory.Result("old", "Alpha", "File"));
+
+        Assert.False(await search);
+        Assert.Empty(viewModel.Results);
+    }
+
+    [Fact]
+    public async Task SearchAsync_CanceledWhileAwaitingSearch_DoesNotApplyResults()
+    {
+        var searchIndex = new ScriptedSearchIndex();
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings());
+        var viewModel = TestFactory.CreateViewModel(settingsStore, new RecordingIndexingCoordinator(), searchIndex);
+        using var cancellation = new CancellationTokenSource();
+
+        var search = viewModel.SearchAsync("alpha", "All", cancellation.Token);
+        cancellation.Cancel();
+        searchIndex.CompleteSearch(0, TestFactory.Result("old", "Alpha", "File"));
+
+        Assert.False(await search);
+        Assert.Empty(viewModel.Results);
+    }
+
+    [Fact]
     public void ToggleIndexingCommand_WhenIndexingEnabled_StopsBackgroundIndexing()
     {
         var settingsStore = new InMemorySettingsStore(new WinlightSettings

@@ -156,7 +156,7 @@ internal sealed class ScriptedSearchIndex : ISearchIndex
 
     public List<string> IncrementedIds { get; } = [];
 
-    public Task<List<SearchResult>> SearchAsync(string query, string filter = "All")
+    public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
     {
         var completion = new TaskCompletionSource<List<SearchResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
         _searches.Add(completion);

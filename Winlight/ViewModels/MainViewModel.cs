@@ -157,18 +157,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(LauncherHotkeyDisplayName));
     }
 
-    public async Task<bool> SearchAsync(string query, string filter)
+    public async Task<bool> SearchAsync(string query, string filter, CancellationToken cancellationToken = default)
     {
         var searchVersion = Interlocked.Increment(ref _searchVersion);
-        Results.Clear();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(query))
         {
+            Results.Clear();
             return true;
         }
 
         try
         {
-            var searchResults = await _searchIndex.SearchAsync(query, filter);
+            var searchResults = await _searchIndex.SearchAsync(query, filter, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             if (searchVersion != _searchVersion)
             {
                 return false;
@@ -182,12 +188,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             return true;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
         catch (Exception ex)
         {
             Log.Error(ex, "Search failed for query: {Query}", query);
             return true;
         }
     }
+
+    /// <summary>
+    /// Prevents an in-flight search from replacing results for newer input.
+    /// </summary>
+    public void InvalidateSearch() => Interlocked.Increment(ref _searchVersion);
 
     public async Task ExecuteAsync(SearchResult result, bool revealInExplorer)
     {

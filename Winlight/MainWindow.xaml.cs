@@ -16,9 +16,11 @@ namespace Winlight;
 
 public sealed partial class MainWindow : WindowEx
 {
+    private const int SearchDebounceMilliseconds = 16;
     private readonly IHotkeyService _hotkeyService;
     private readonly IWindowChromeService _windowChromeService;
     private readonly IntPtr _hwnd;
+    private CancellationTokenSource? _searchDebounceCancellation;
 
     public MainWindow(MainViewModel viewModel, IHotkeyService hotkeyService, IWindowChromeService windowChromeService)
     {
@@ -193,6 +195,7 @@ public sealed partial class MainWindow : WindowEx
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        _searchDebounceCancellation?.Cancel();
         _hotkeyService.Dispose();
         DisposeTrayIcon();
         TrayIcon?.Dispose();
@@ -215,15 +218,53 @@ public sealed partial class MainWindow : WindowEx
 
     private bool _resultsPanelVisible;
 
-    private async void SearchInput_TextChanged(object sender, TextChangedEventArgs e)
+    private void SearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {
-        await UpdateSearchAsync();
+        ScheduleSearch();
     }
 
-    private async Task UpdateSearchAsync()
+    private void ScheduleSearch(bool runImmediately = false)
+    {
+        ViewModel.InvalidateSearch();
+        _searchDebounceCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _searchDebounceCancellation = cancellation;
+        _ = UpdateSearchAfterDelayAsync(cancellation, runImmediately);
+    }
+
+    private async Task UpdateSearchAfterDelayAsync(CancellationTokenSource cancellation, bool runImmediately)
+    {
+        try
+        {
+            if (!runImmediately)
+            {
+                await Task.Delay(SearchDebounceMilliseconds, cancellation.Token);
+            }
+
+            if (!cancellation.IsCancellationRequested)
+            {
+                await UpdateSearchAsync(cancellation.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer input superseded this pending search.
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchDebounceCancellation, cancellation))
+            {
+                _searchDebounceCancellation = null;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task UpdateSearchAsync(CancellationToken cancellationToken)
     {
         var query = SearchInput.Text;
-        var applied = await ViewModel.SearchAsync(query, GetActiveFilter());
+        var applied = await ViewModel.SearchAsync(query, GetActiveFilter(), cancellationToken);
         if (!applied)
         {
             return;

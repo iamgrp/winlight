@@ -31,13 +31,13 @@ public sealed partial class MainWindow
         }
 
         SearchInput.Focus(FocusState.Programmatic);
-        _ = UpdateSearchAsync();
+        ScheduleSearch(runImmediately: true);
     }
 
     private void CycleFilter()
     {
         SetActiveFilter(SearchFilters.NextAfter(GetActiveFilter()));
-        _ = UpdateSearchAsync();
+        ScheduleSearch(runImmediately: true);
     }
 
     private void SetActiveFilter(string filter)

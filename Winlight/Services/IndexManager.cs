@@ -9,6 +9,21 @@ public sealed class IndexManager : ISearchIndex, IDisposable
 {
     private const int CandidateLimit = 500;
     private const int BusyRetryCount = 8;
+    private const string SearchResultColumns = """
+                                                       i.Id,
+                                                       i.Title,
+                                                       COALESCE(i.Subtitle, '') AS Subtitle,
+                                                       i.Path,
+                                                       i.TypeHint,
+                                                       COALESCE(i.Extension, '') AS Extension,
+                                                       COALESCE(i.ParentPath, '') AS ParentPath,
+                                                       COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
+                                                       COALESCE(i.NormalizedPath, '') AS NormalizedPath,
+                                                       COALESCE(i.Acronym, '') AS Acronym,
+                                                       COALESCE(i.LastModified, 0) AS LastModified,
+                                                       COALESCE(i.LastLaunched, 0) AS LastLaunched,
+                                                       COALESCE(i.UsageCount, 0) AS UsageCount
+                                               """;
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly SemaphoreSlim _readLock = new(1, 1);
@@ -191,8 +206,12 @@ public sealed class IndexManager : ISearchIndex, IDisposable
         }
     }
 
-    public async Task<List<SearchResult>> SearchAsync(string query, string filter = "All")
+    public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
+        => Task.Run(() => SearchCoreAsync(query, filter, cancellationToken), cancellationToken);
+
+    private async Task<List<SearchResult>> SearchCoreAsync(string query, string filter, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(query))
         {
             return [];
@@ -200,27 +219,53 @@ public sealed class IndexManager : ISearchIndex, IDisposable
 
         try
         {
-            var candidates = await QueryCandidatesAsync(query, filter).ConfigureAwait(false);
             var normalizedQuery = SearchText.Normalize(query);
             var queryTokens = SearchText.Tokenize(normalizedQuery);
+            var ftsQuery = SearchText.BuildFtsPrefixQuery(normalizedQuery);
 
-            return candidates
-                .Select(result =>
+            if (SearchText.IsSimpleFtsQuery(normalizedQuery) && !string.IsNullOrWhiteSpace(ftsQuery))
+            {
+                var ftsCandidates = await QueryFtsCandidatesAsync(ftsQuery, filter, cancellationToken).ConfigureAwait(false);
+                var ftsResults = RankCandidates(ftsCandidates, query, normalizedQuery, queryTokens, cancellationToken);
+                if (ftsResults.Count > 0)
                 {
-                    result.Score = SearchRanker.Score(result, query, normalizedQuery, queryTokens);
-                    return result;
-                })
-                .Where(result => result.Score > 0)
-                .OrderByDescending(result => result.Score)
-                .ThenBy(result => result.Title, StringComparer.OrdinalIgnoreCase)
-                .Take(20)
-                .ToList();
+                    return ftsResults;
+                }
+            }
+
+            var candidates = await QueryCandidatesAsync(query, filter, cancellationToken).ConfigureAwait(false);
+            return RankCandidates(candidates, query, normalizedQuery, queryTokens, cancellationToken);
         }
         catch (SqliteException ex)
         {
             Log.Warning(ex, "Search failed for query {Query}", query);
             return new List<SearchResult>();
         }
+    }
+
+    private static List<SearchResult> RankCandidates(
+        IReadOnlyList<SearchResult> candidates,
+        string query,
+        string normalizedQuery,
+        string[] queryTokens,
+        CancellationToken cancellationToken)
+    {
+        var matches = new List<SearchResult>(Math.Min(candidates.Count, 20));
+        foreach (var result in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            result.Score = SearchRanker.Score(result, query, normalizedQuery, queryTokens);
+            if (result.Score > 0)
+            {
+                matches.Add(result);
+            }
+        }
+
+        return matches
+            .OrderByDescending(result => result.Score)
+            .ThenBy(result => result.Title, StringComparer.OrdinalIgnoreCase)
+            .Take(20)
+            .ToList();
     }
 
     public Task IncrementUsageCountAsync(string id)
@@ -262,9 +307,9 @@ public sealed class IndexManager : ISearchIndex, IDisposable
         }).ConfigureAwait(false);
     }
 
-    private async Task<List<SearchResult>> QueryCandidatesAsync(string query, string filter)
+    private async Task<List<SearchResult>> QueryCandidatesAsync(string query, string filter, CancellationToken cancellationToken)
     {
-        await _readLock.WaitAsync().ConfigureAwait(false);
+        await _readLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var connection = await GetReadConnectionAsync().ConfigureAwait(false);
@@ -272,19 +317,7 @@ public sealed class IndexManager : ISearchIndex, IDisposable
             var filterClause = GetFilterClause(filter);
             var sql = $"""
                                    SELECT
-                                       i.Id,
-                                       i.Title,
-                                       COALESCE(i.Subtitle, '') AS Subtitle,
-                                       i.Path,
-                                       i.TypeHint,
-                                       COALESCE(i.Extension, '') AS Extension,
-                                       COALESCE(i.ParentPath, '') AS ParentPath,
-                                       COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
-                                       COALESCE(i.NormalizedPath, '') AS NormalizedPath,
-                                       COALESCE(i.Acronym, '') AS Acronym,
-                                       COALESCE(i.LastModified, 0) AS LastModified,
-                                       COALESCE(i.LastLaunched, 0) AS LastLaunched,
-                                       COALESCE(i.UsageCount, 0) AS UsageCount
+                                       {SearchResultColumns}
                                    FROM Items i
                                    WHERE ({candidateQuery.WhereClause})
                                      {filterClause}
@@ -300,7 +333,38 @@ public sealed class IndexManager : ISearchIndex, IDisposable
                                    LIMIT @CandidateLimit;
                        """;
 
-            var results = await connection.QueryAsync<SearchResult>(sql, candidateQuery).ConfigureAwait(false);
+            var command = new CommandDefinition(sql, candidateQuery, cancellationToken: cancellationToken);
+            var results = await connection.QueryAsync<SearchResult>(command).ConfigureAwait(false);
+            return results.ToList();
+        }
+        finally
+        {
+            _readLock.Release();
+        }
+    }
+
+    private async Task<List<SearchResult>> QueryFtsCandidatesAsync(string ftsQuery, string filter, CancellationToken cancellationToken)
+    {
+        await _readLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var connection = await GetReadConnectionAsync().ConfigureAwait(false);
+            var filterClause = GetFilterClause(filter);
+            var sql = $"""
+                                   SELECT
+                                       {SearchResultColumns}
+                                   FROM Items i
+                                   WHERE i.rowid IN (
+                                       SELECT rowid
+                                       FROM ItemsSearch
+                                       WHERE ItemsSearch MATCH @FtsQuery
+                                   )
+                                     {filterClause}
+                                   LIMIT @CandidateLimit;
+                       """;
+
+            var command = new CommandDefinition(sql, new { FtsQuery = ftsQuery, CandidateLimit }, cancellationToken: cancellationToken);
+            var results = await connection.QueryAsync<SearchResult>(command).ConfigureAwait(false);
             return results.ToList();
         }
         finally

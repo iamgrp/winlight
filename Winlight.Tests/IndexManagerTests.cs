@@ -7,6 +7,16 @@ namespace Winlight.Tests;
 public sealed class IndexManagerTests
 {
     [Fact]
+    public async Task SearchAsync_CancellationRequested_ThrowsOperationCanceledException()
+    {
+        var index = TestFactory.CreateIndex();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => index.SearchAsync("alpha", "All", cancellation.Token));
+    }
+
+    [Fact]
     public async Task SearchFilters_ReturnOnlyMatchingTypes()
     {
         var index = TestFactory.CreateIndex();
