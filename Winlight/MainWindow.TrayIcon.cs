@@ -36,7 +36,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var icoBytes = PngToIcoConverter.ConvertPngToIco(File.ReadAllBytes(iconPath));
+            var icoBytes = File.ReadAllBytes(iconPath).ConvertPngToIco();
             using var stream = new MemoryStream(icoBytes);
             TrayIcon.Icon = new Icon(stream);
 
@@ -54,25 +54,22 @@ public sealed partial class MainWindow
     private int GetTrayIconSize()
     {
         var scale = _windowChromeService.GetDpiScale(_hwnd);
-        if (scale >= 2.0)
+        return scale switch
         {
-            return 32;
-        }
-
-        if (scale >= 1.25)
-        {
-            return 24;
-        }
-
-        return 16;
+            >= 2.0 => 32,
+            >= 1.25 => 24,
+            _ => 16
+        };
     }
 
     private void DisposeTrayIcon()
     {
-        if (_uiSettings != null)
+        if (_uiSettings == null)
         {
-            _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
-            _uiSettings = null;
+            return;
         }
+
+        _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
+        _uiSettings = null;
     }
 }

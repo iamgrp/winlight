@@ -12,8 +12,6 @@ public sealed partial class MainWindow
         if (ViewModel.ShouldShowFirstRun)
         {
             await ShowFirstRunDialogAsync();
-            _windowChromeService.Hide(_hwnd);
-            return;
         }
 
         _windowChromeService.Hide(_hwnd);

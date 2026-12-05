@@ -1,4 +1,5 @@
 using System.Diagnostics;
+
 using Serilog;
 using Winlight.Models;
 using Windows.ApplicationModel.DataTransfer;
@@ -23,7 +24,7 @@ public sealed class ActionExecutor : ISearchResultActionService
             return;
         }
 
-        var psi = new ProcessStartInfo
+        var processStartInfo = new ProcessStartInfo
         {
             FileName = result.Path,
             UseShellExecute = true
@@ -31,7 +32,7 @@ public sealed class ActionExecutor : ISearchResultActionService
 
         try
         {
-            Process.Start(psi);
+            Process.Start(processStartInfo);
         }
         catch (Exception ex)
         {
@@ -46,7 +47,7 @@ public sealed class ActionExecutor : ISearchResultActionService
             return;
         }
 
-        var psi = new ProcessStartInfo
+        var processStartInfo = new ProcessStartInfo
         {
             FileName = "explorer.exe",
             Arguments = $"/select,\"{result.Path}\"",
@@ -55,7 +56,7 @@ public sealed class ActionExecutor : ISearchResultActionService
 
         try
         {
-            Process.Start(psi);
+            Process.Start(processStartInfo);
         }
         catch (Exception ex)
         {

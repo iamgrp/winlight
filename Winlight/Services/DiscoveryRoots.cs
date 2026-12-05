@@ -14,11 +14,9 @@ public static class DiscoveryRoots
     public static IReadOnlyList<string> GetConfiguredRoots(WinlightSettings settings)
     {
         var roots = GetFixedDriveRoots().ToList();
-        if (roots.Count == 0)
-        {
-            return OrderRootsForIndexing(GetDefaultRoots());
-        }
-        return OrderRootsForIndexing(NormalizeAndDeduplicate(roots));
+        return OrderRootsForIndexing(roots.Count == 0
+            ? GetDefaultRoots()
+            : NormalizeAndDeduplicate(roots));
     }
 
     public static IReadOnlyList<string> OrderRootsForIndexing(IEnumerable<string> roots)
@@ -51,7 +49,7 @@ public static class DiscoveryRoots
     {
         foreach (var drive in DriveInfo.GetDrives())
         {
-            string? root = null;
+            string? root;
             try
             {
                 if (!drive.IsReady || drive.DriveType != DriveType.Fixed)

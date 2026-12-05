@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+
 using Serilog;
+
 using Winlight.Infrastructure;
 using Winlight.Models;
 using Winlight.Services;
