@@ -136,6 +136,8 @@ public sealed partial class MainWindow
             container.RegisterPropertyChangedCallback(SelectorItem.IsSelectedProperty, (item, _) => UpdateHint((SelectorItem)item));
         }
 
+        // Rows are reused, and Content can still be the previous result here.
+        container.Tag = result;
         UpdateHint(container);
         ShowIconAsync(container, result);
     }
@@ -144,7 +146,9 @@ public sealed partial class MainWindow
     {
         if (container.ContentTemplateRoot is FrameworkElement row && row.FindName("Hint") is UIElement hint)
         {
-            hint.Visibility = container.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+            // Opening a folder already shows it in Explorer, so the hint would only confuse there.
+            var isFolder = container.Tag is SearchResult { TypeHint: TypeHints.Folder };
+            hint.Visibility = container.IsSelected && !isFolder ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
