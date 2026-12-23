@@ -65,3 +65,8 @@ _ReSharper*/
 # Generated files
 Generated Files/
 *_wpftmp.csproj
+
+# Project notes kept on this PC only
+/CHANGELOG.md
+/ROADMAP.md
+/SECURITY.md

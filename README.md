@@ -129,4 +129,3 @@ Use `-p:Platform=x64`, `-p:Platform=x86`, or `-p:Platform=ARM64` when you need t
 
 - Release checklist: `docs/RELEASE_CHECKLIST.md`
 - Clean-machine smoke test: `docs/SMOKE_TEST.md`
-- Changelog: `CHANGELOG.md`
