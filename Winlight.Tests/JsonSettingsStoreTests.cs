@@ -26,6 +26,7 @@ public sealed class JsonSettingsStoreTests
         {
             RunAtStartup = true,
             EnableBackgroundIndexing = true,
+            IndexAllDrives = true,
             HasCompletedFirstRun = true,
             UseCustomIndexedLocations = true,
             IndexedLocations = [Path.GetTempPath()],
@@ -37,6 +38,7 @@ public sealed class JsonSettingsStoreTests
 
         Assert.True(loaded.RunAtStartup);
         Assert.True(loaded.EnableBackgroundIndexing);
+        Assert.True(loaded.IndexAllDrives);
         Assert.True(loaded.HasCompletedFirstRun);
         Assert.False(loaded.UseCustomIndexedLocations);
         Assert.Empty(loaded.IndexedLocations);
@@ -55,6 +57,19 @@ public sealed class JsonSettingsStoreTests
 
         Assert.False(settings.RunAtStartup);
         Assert.Equal(HotkeyGesture.DefaultGesture, settings.LauncherHotkey);
+    }
+
+    [Fact]
+    public void Save_ExistingFile_ReplacesItAndLeavesNoTemporaryFile()
+    {
+        var path = CreateSettingsFilePath();
+        var store = new JsonSettingsStore(path);
+        store.Save(new WinlightSettings { LauncherHotkey = "Alt+Q" });
+
+        store.Save(new WinlightSettings { LauncherHotkey = "Ctrl+Space" });
+
+        Assert.Equal("Ctrl+Space", store.Load().LauncherHotkey);
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
     }
 
     private static string CreateSettingsFilePath()

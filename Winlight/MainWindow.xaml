@@ -33,6 +33,7 @@
                     <MenuFlyoutSubItem Text="Settings">
                         <ToggleMenuFlyoutItem Text="Run at startup" IsChecked="{x:Bind ViewModel.RunAtStartup, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleStartupCommand}" />
                         <ToggleMenuFlyoutItem Text="Enable Background Indexing" IsChecked="{x:Bind ViewModel.EnableBackgroundIndexing, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexingCommand}" />
+                        <ToggleMenuFlyoutItem Text="Index all drives" IsChecked="{x:Bind ViewModel.IndexAllDrives, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexAllDrivesCommand}" />
                         <MenuFlyoutSubItem Text="{x:Bind ViewModel.LauncherHotkeyDisplayName, Mode=OneWay}">
                             <MenuFlyoutItem Text="Alt + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Alt+Space" />
                             <MenuFlyoutItem Text="Ctrl + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Ctrl+Space" />
@@ -61,14 +62,14 @@
             </Grid.ColumnDefinitions>
 
             <!-- Search Pill -->
-            <Border Grid.Column="0" CornerRadius="{x:Bind SearchPillCornerRadius}" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF">
+            <Border Grid.Column="0" CornerRadius="{x:Bind SearchPillCornerRadius}" Background="{ThemeResource LauncherSurfaceBrush}" BorderThickness="1" BorderBrush="{ThemeResource LauncherBorderBrush}">
                 <Grid Padding="24,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE71E;" FontSize="{x:Bind SearchIconSize}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
+                    <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE71E;" FontSize="{x:Bind SearchIconSize}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
                     <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Winlight Search" AutomationProperties.Name="Search query" FontSize="{x:Bind SearchTextSize}" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
@@ -82,15 +83,15 @@
 
             <!-- Filter Buttons -->
             <StackPanel x:Name="FilterPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center">
-                <ToggleButton x:Name="FilterApps" Content="&#xE718;" AutomationProperties.Name="Filter apps" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="Apps" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterFilesAndFolders" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files and folders" Tag="FilesAndFolders" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" AutomationProperties.Name="Filter images" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterVideos" Content="&#xE714;" AutomationProperties.Name="Filter videos" FontFamily="Segoe Fluent Icons" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Videos" Tag="Video" Background="#D91C1C1C" BorderBrush="#30FFFFFF" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterApps" Content="&#xE718;" AutomationProperties.Name="Filter apps" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="Apps" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterFilesAndFolders" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files and folders" Tag="FilesAndFolders" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" AutomationProperties.Name="Filter images" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
+                <ToggleButton x:Name="FilterVideos" Content="&#xE714;" AutomationProperties.Name="Filter videos" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Videos" Tag="Video" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
             </StackPanel>
         </Grid>
 
         <!-- Results Container -->
-        <Border x:Name="ResultsContainer" Grid.Row="1" Margin="0,16,0,0" CornerRadius="16" Background="#D91C1C1C" BorderThickness="1" BorderBrush="#30FFFFFF" Visibility="Collapsed">
+        <Border x:Name="ResultsContainer" Grid.Row="1" Margin="0,16,0,0" CornerRadius="16" Background="{ThemeResource LauncherSurfaceBrush}" BorderThickness="1" BorderBrush="{ThemeResource LauncherBorderBrush}" Visibility="Collapsed">
             <ListView x:Name="ResultsList" AutomationProperties.Name="Search results" Margin="8" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="ResultsList_ItemClick" KeyDown="ResultsList_KeyDown" ShowsScrollingPlaceholders="False">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="models:SearchResult">
@@ -99,7 +100,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="{Binding TypeHint, Converter={StaticResource IconConverter}}" FontSize="24" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource SystemAccentColorLight2}"/>
+                            <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="{Binding TypeHint, Converter={StaticResource IconConverter}}" FontSize="24" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{x:Bind Subtitle}" FontSize="12" Opacity="0.6" TextTrimming="CharacterEllipsis"/>

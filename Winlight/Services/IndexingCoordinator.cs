@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Serilog;
 using Winlight.Models;
 
@@ -18,101 +19,137 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
     : IIndexingCoordinator
 {
     private const int IndexBatchSize = 500;
+    private const int HoursBetweenScans = 6;
+    private static readonly TimeSpan MinimumReconciliationDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MinimumTimeBetweenReconciliations = TimeSpan.FromMinutes(10);
 
+    private readonly object _stateLock = new();
     private readonly SemaphoreSlim _indexingSemaphore = new(1, 1);
+    private readonly CancellationTokenSource _disposal = new();
     private FileWatcherService? _fileWatcher;
-    private PeriodicTimer? _reconciliationTimer;
-    private CancellationTokenSource? _indexingCancellation;
-    private bool _automaticIndexingEnabled;
+    private AppShortcutWatcher? _appWatcher;
+    private CancellationTokenSource? _automaticIndexing;
+    private DateTime? _lastScanFinished;
+    private int _reconciliationPending;
     private bool _disposed;
 
     public void InitializeSchema() => indexManager.Initialize();
 
     public async Task StartAutomaticIndexingAsync()
     {
-        if (_disposed || _automaticIndexingEnabled)
+        CancellationToken token;
+        lock (_stateLock)
         {
-            return;
+            if (_disposed || _automaticIndexing != null)
+            {
+                return;
+            }
+
+            _automaticIndexing = CancellationTokenSource.CreateLinkedTokenSource(_disposal.Token);
+            token = _automaticIndexing.Token;
         }
 
-        _automaticIndexingEnabled = true;
-        await RebuildIndexAsync().ConfigureAwait(false);
-        StartPeriodicReconciliation();
+        await RebuildIndexAsync(isAutomatic: true, token).ConfigureAwait(false);
+        _ = RunPeriodicIndexingAsync(token);
     }
 
     public void StopAutomaticIndexing()
     {
-        if (_disposed)
+        lock (_stateLock)
         {
-            return;
+            if (_automaticIndexing == null)
+            {
+                return;
+            }
+
+            // Not disposed: work that is still winding down may be using the token.
+            _automaticIndexing.Cancel();
+            _automaticIndexing = null;
+            StopWatchers();
         }
 
-        StopIndexingResources();
         Log.Information("Background indexing stopped");
     }
 
+    /// <summary>
+    /// Scans everything and removes what no longer belongs in the index. Scans run one at a time.
+    /// </summary>
     public async Task RebuildIndexAsync(bool isAutomatic = true, CancellationToken cancellationToken = default)
     {
-        if (_disposed)
+        CancellationTokenSource linked;
+        lock (_stateLock)
         {
-            return;
-        }
-
-        if (isAutomatic && !_automaticIndexingEnabled)
-        {
-            return;
-        }
-
-        var activeCancellationToken = cancellationToken;
-        if (isAutomatic)
-        {
-            _indexingCancellation?.Cancel();
-            _indexingCancellation?.Dispose();
-            _indexingCancellation = new CancellationTokenSource();
-            activeCancellationToken = _indexingCancellation.Token;
-        }
-
-        await _indexingSemaphore.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        try
-        {
-            activeCancellationToken.ThrowIfCancellationRequested();
-            StopFileWatcher();
-            indexManager.Initialize();
-
-            var scanId = indexManager.BeginScan();
-            var apps = await Task.Run(() => appIndexer.GetApps().ToList(), activeCancellationToken).ConfigureAwait(false);
-            await InsertBatchAsync(apps, scanId, activeCancellationToken).ConfigureAwait(false);
-
-            var roots = fileIndexer.GetIndexRoots();
-            Log.Information("Index rebuild started for {RootCount} root(s): {Roots}", roots.Count, string.Join(", ", roots));
-            var completedRoots = new List<string>();
-            foreach (var root in roots)
+            if (_disposed || (isAutomatic && _automaticIndexing == null))
             {
-                activeCancellationToken.ThrowIfCancellationRequested();
-                Log.Information("Indexing root {Root}", root);
-                await Task.Run(
-                    async () => await SearchResultBatchWriter.WriteAsync(
-                        fileIndexer.EnumerateRoots([root]),
-                        IndexBatchSize,
-                        (batch, token) => InsertBatchAsync(batch, scanId, token),
-                        activeCancellationToken).ConfigureAwait(false),
-                    activeCancellationToken).ConfigureAwait(false);
-                completedRoots.Add(root);
-                Log.Information("Completed indexing root {Root}", root);
+                return;
             }
 
-            var pruned = await indexManager.PruneMissingFromScanAsync(scanId, completedRoots).ConfigureAwait(false);
-            Log.Information("Index rebuild completed. ScanId={ScanId}; Roots={RootCount}; Pruned={Pruned}", scanId, completedRoots.Count, pruned);
+            linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                isAutomatic ? _automaticIndexing!.Token : _disposal.Token);
+        }
 
-            EnsureFileWatcher(recreate: true);
+        using (linked)
+        {
+            await RunExclusiveAsync("Index rebuild", ScanAsync, linked.Token).ConfigureAwait(false);
+        }
+    }
+
+    public void Dispose()
+    {
+        StopAutomaticIndexing();
+        lock (_stateLock)
+        {
+            _disposed = true;
+        }
+
+        _disposal.Cancel();
+    }
+
+    internal static TimeSpan GetReconciliationDelay(DateTime now, DateTime? lastScanFinished)
+    {
+        var untilNextAllowed = lastScanFinished + MinimumTimeBetweenReconciliations - now;
+        return untilNextAllowed > MinimumReconciliationDelay ? untilNextAllowed.Value : MinimumReconciliationDelay;
+    }
+
+    private async Task RunExclusiveAsync(string description, Func<CancellationToken, Task> action, CancellationToken token)
+    {
+        try
+        {
+            await _indexingSemaphore.WaitAsync(token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            Log.Information("Index rebuild canceled");
+            return;
+        }
+
+        try
+        {
+            // Task.Run keeps file system and database work off the caller's thread, which may be the UI thread.
+            await Task.Run(
+                async () =>
+                {
+                    try
+                    {
+                        indexManager.Initialize();
+                        await action(token).ConfigureAwait(false);
+                    }
+                    catch (SqliteException ex) when (IndexManager.IsCorruption(ex))
+                    {
+                        Log.Error(ex, "{Operation} found a corrupt index; starting again with a new one", description);
+                        indexManager.Initialize();
+                        await ScanAsync(token).ConfigureAwait(false);
+                    }
+                },
+                token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Information("{Operation} canceled", description);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to rebuild index");
+            Log.Error(ex, "{Operation} failed", description);
         }
         finally
         {
@@ -120,102 +157,140 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         }
     }
 
-    public void Dispose()
+    private async Task ScanAsync(CancellationToken token)
     {
-        if (_disposed)
+        var roots = fileIndexer.GetIndexRoots();
+        Log.Information("Index scan started for {RootCount} root(s): {Roots}", roots.Count, string.Join(", ", roots));
+
+        // Watch before scanning, so changes made during the scan are not missed.
+        RestartWatchers(roots);
+
+        var scan = indexManager.BeginScan();
+        var apps = appIndexer.GetApps();
+        await indexManager.InsertOrUpdateAsync(apps.Apps, scan).ConfigureAwait(false);
+
+        var policy = new IndexPathPolicy(roots);
+        foreach (var root in roots)
         {
-            return;
+            foreach (var batch in fileIndexer.EnumerateDirectory(root, policy, isExplicitRoot: true).Chunk(IndexBatchSize))
+            {
+                token.ThrowIfCancellationRequested();
+                await indexManager.InsertOrUpdateAsync(batch, scan).ConfigureAwait(false);
+            }
+
+            Log.Information("Finished scanning {Root}", root);
         }
 
-        StopIndexingResources();
-        _disposed = true;
+        var pruned = await indexManager
+            .PruneAsync(scan, item => ShouldKeepUnseen(item, policy, apps.IsComplete), cancellationToken: token)
+            .ConfigureAwait(false);
+        await indexManager.CompactAsync().ConfigureAwait(false);
+        _lastScanFinished = DateTime.UtcNow;
+        Log.Information("Index scan finished; removed {Pruned} outdated item(s)", pruned);
     }
 
-    private void StartPeriodicReconciliation()
+    private async Task RefreshAppsAsync(CancellationToken token)
     {
-        if (_reconciliationTimer != null || !_automaticIndexingEnabled)
-        {
-            return;
-        }
-
-        var timer = new PeriodicTimer(TimeSpan.FromHours(1));
-        _reconciliationTimer = timer;
-        _ = RunPeriodicReconciliationAsync(timer);
+        var scan = indexManager.BeginScan();
+        var apps = appIndexer.GetApps();
+        await indexManager.InsertOrUpdateAsync(apps.Apps, scan).ConfigureAwait(false);
+        await indexManager
+            .PruneAsync(scan, item => ShouldKeepUnseenApp(item, apps.IsComplete), appsOnly: true, token)
+            .ConfigureAwait(false);
     }
 
-    private async Task RunPeriodicReconciliationAsync(PeriodicTimer timer)
+    private static bool ShouldKeepUnseen(SearchResult item, IndexPathPolicy policy, bool appScanIsComplete)
+        => item.TypeHint == TypeHints.App
+            ? ShouldKeepUnseenApp(item, appScanIsComplete)
+            // Items the watcher added during the scan, or in a folder that could not be read, are unseen but still valid.
+            : policy.ShouldIndex(item.Path);
+
+    private static bool ShouldKeepUnseenApp(SearchResult item, bool appScanIsComplete)
+        => item.Path.StartsWith(IndexedItemFactory.StoreAppPathPrefix, StringComparison.OrdinalIgnoreCase)
+            ? !appScanIsComplete
+            : File.Exists(item.Path);
+
+    private async Task RunPeriodicIndexingAsync(CancellationToken token)
     {
         try
         {
-            while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+            using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+            for (var hour = 1; await timer.WaitForNextTickAsync(token).ConfigureAwait(false); hour++)
             {
-                if (!_automaticIndexingEnabled)
+                // Store apps give no signal when installed, so refresh apps hourly. Files are watched and need it less often.
+                if (hour % HoursBetweenScans == 0)
                 {
-                    break;
+                    await RebuildIndexAsync(isAutomatic: true, token).ConfigureAwait(false);
                 }
-
-                await RebuildIndexAsync(isAutomatic: true, CancellationToken.None).ConfigureAwait(false);
-                EnsureFileWatcher();
+                else
+                {
+                    await RunExclusiveAsync("App refresh", RefreshAppsAsync, token).ConfigureAwait(false);
+                }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Periodic reconciliation loop failed");
+            Log.Error(ex, "Periodic indexing stopped unexpectedly");
+        }
+    }
+
+    /// <summary>
+    /// Schedules one rescan for any number of requests. Without the wait, heavy file activity that overflows the watcher
+    /// would trigger one full scan after another.
+    /// </summary>
+    private void RequestReconciliation(CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref _reconciliationPending, 1) == 0)
+        {
+            _ = ReconcileLaterAsync(token);
+        }
+    }
+
+    private async Task ReconcileLaterAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(GetReconciliationDelay(DateTime.UtcNow, _lastScanFinished), token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         finally
         {
-            if (ReferenceEquals(_reconciliationTimer, timer))
+            Interlocked.Exchange(ref _reconciliationPending, 0);
+        }
+
+        await RebuildIndexAsync(isAutomatic: true, token).ConfigureAwait(false);
+    }
+
+    private void RestartWatchers(IReadOnlyList<string> roots)
+    {
+        lock (_stateLock)
+        {
+            StopWatchers();
+            if (_disposed || _automaticIndexing is not { IsCancellationRequested: false } automaticIndexing)
             {
-                _reconciliationTimer = null;
+                return;
             }
+
+            // The watchers outlive this scan, so they follow background indexing rather than the scan's own token.
+            var watchToken = automaticIndexing.Token;
+            _fileWatcher = new FileWatcherService(indexManager, roots, fileIndexer, () => RequestReconciliation(watchToken));
+            _appWatcher = new AppShortcutWatcher(
+                appIndexer.ShortcutFolders,
+                () => _ = RunExclusiveAsync("App refresh", RefreshAppsAsync, watchToken));
         }
     }
 
-    private Task InsertBatchAsync(IReadOnlyList<SearchResult> batch, string scanId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return indexManager.InsertOrUpdateAsync(batch, scanId);
-    }
-
-    private void StopFileWatcher()
+    private void StopWatchers()
     {
         _fileWatcher?.Dispose();
         _fileWatcher = null;
-    }
-
-    private void EnsureFileWatcher(bool recreate = false)
-    {
-        if (_disposed || !_automaticIndexingEnabled)
-        {
-            return;
-        }
-
-        if (recreate)
-        {
-            StopFileWatcher();
-        }
-
-        if (_fileWatcher != null)
-        {
-            _fileWatcher.EnableRaisingEvents = true;
-            return;
-        }
-
-        _fileWatcher = new FileWatcherService(
-            indexManager,
-            fileIndexer.GetIndexRoots(),
-            fileIndexer,
-            () => _ = RebuildIndexAsync(isAutomatic: true, CancellationToken.None));
-    }
-
-    private void StopIndexingResources()
-    {
-        _automaticIndexingEnabled = false;
-        _indexingCancellation?.Cancel();
-        _indexingCancellation?.Dispose();
-        _indexingCancellation = null;
-        StopFileWatcher();
-        _reconciliationTimer?.Dispose();
-        _reconciliationTimer = null;
+        _appWatcher?.Dispose();
+        _appWatcher = null;
     }
 }

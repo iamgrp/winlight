@@ -30,4 +30,14 @@ public static class HotkeyGesture
         SupportedOptions.FirstOrDefault(option => string.Equals(option.Gesture, gesture, StringComparison.OrdinalIgnoreCase))
         ?? SupportedOptions[0];
 
+    /// <summary>
+    /// Tries the requested gesture, then the default, then the rest. Returns the one that worked, or null.
+    /// </summary>
+    public static string? RegisterFirstAvailable(string requestedGesture, Func<string, bool> tryRegister)
+        => SupportedOptions
+            .Select(option => option.Gesture)
+            .Prepend(DefaultGesture)
+            .Prepend(Normalize(requestedGesture).Gesture)
+            .Distinct(StringComparer.Ordinal)
+            .FirstOrDefault(tryRegister);
 }

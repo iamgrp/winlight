@@ -20,6 +20,9 @@ public sealed partial class MainWindow : WindowEx
     private readonly IHotkeyService _hotkeyService;
     private readonly IWindowChromeService _windowChromeService;
     private readonly IntPtr _hwnd;
+    private readonly AppWindow _appWindow;
+    private LauncherLayout _layout;
+    private bool _isFirstRunDialogOpen;
     private CancellationTokenSource? _searchDebounceCancellation;
 
     public MainWindow(MainViewModel viewModel, IHotkeyService hotkeyService, IWindowChromeService windowChromeService)
@@ -30,31 +33,21 @@ public sealed partial class MainWindow : WindowEx
         SelectLauncherHotkeyCommand = new ParameterizedRelayCommand(SelectLauncherHotkey);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
-        appWindow.SetIcon(AppAssets.ApplicationIconPath);
-
-        var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
-        if (displayArea != null)
-        {
-            BaseScale = Math.Clamp((displayArea.WorkArea.Width / 1920.0) * 0.75, 0.4, 2.0);
-        }
+        _appWindow = AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd));
+        _appWindow.SetIcon(AppAssets.ApplicationIconPath);
+        _layout = CalculateLayout();
 
         InitializeComponent();
         ConfigureTrayIcon();
         RootGrid.Loaded += RootGrid_Loaded;
         Activated += MainWindow_Activated;
 
-        ConfigurePresenter(appWindow);
+        ConfigurePresenter(_appWindow);
         _windowChromeService.ApplyBorderlessChrome(_hwnd);
         _windowChromeService.HideFromTaskbar(_hwnd);
         AppWindow.IsShownInSwitchers = false;
 
-        var scale = _windowChromeService.GetDpiScale(_hwnd);
-        var initialWidth = (int)Math.Round(1024 * BaseScale * scale);
-        var initialHeight = (int)Math.Round((TopBarHeight + (48 * BaseScale)) * scale);
-        appWindow.ResizeClient(new SizeInt32(initialWidth, initialHeight));
-        CenterWindow(appWindow);
+        PlaceWindow();
 
         RegisterInitialLauncherHotkey();
         ResultsList.ItemsSource = ViewModel.Results;
@@ -65,7 +58,7 @@ public sealed partial class MainWindow : WindowEx
 
     public ICommand SelectLauncherHotkeyCommand { get; }
 
-    public double BaseScale { get; private set; } = 1.0;
+    public double BaseScale => _layout.Scale;
 
     public double TopBarHeight => 64 * BaseScale;
 
@@ -92,105 +85,121 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
-    private void CenterWindow(AppWindow appWindow)
-    {
-        var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
-        if (displayArea == null)
-        {
-            return;
-        }
+    private DisplayArea CurrentDisplay => DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.Primary);
 
-        var center = new PointInt32(
-            displayArea.WorkArea.X + (displayArea.WorkArea.Width - appWindow.Size.Width) / 2,
-            displayArea.WorkArea.Y + (displayArea.WorkArea.Height - appWindow.Size.Height) / 3);
-        appWindow.Move(center);
+    private LauncherLayout CalculateLayout()
+    {
+        var workArea = CurrentDisplay.WorkArea;
+        return LauncherLayout.Calculate(workArea.Width, workArea.Height, _windowChromeService.GetDpiScale(_hwnd));
+    }
+
+    private void PlaceWindow()
+    {
+        ResizeWindow();
+        var workArea = CurrentDisplay.WorkArea;
+        _appWindow.Move(new PointInt32(
+            workArea.X + (workArea.Width - _appWindow.Size.Width) / 2,
+            workArea.Y + _layout.Top));
+    }
+
+    private void ResizeWindow()
+    {
+        var height = _resultsPanelVisible || _isFirstRunDialogOpen ? _layout.ExpandedHeight : _layout.CollapsedHeight;
+        if (_appWindow.ClientSize.Width != _layout.Width || _appWindow.ClientSize.Height != height)
+        {
+            _appWindow.ResizeClient(new SizeInt32(_layout.Width, height));
+        }
     }
 
     private void ToggleVisibility()
     {
-        Log.Information("Launcher hotkey invoked. Window visible: {IsVisible}", _windowChromeService.IsVisible(_hwnd));
-        if (_windowChromeService.IsVisible(_hwnd))
+        if (_windowChromeService.IsVisible(_hwnd) && !_isFirstRunDialogOpen)
         {
             _windowChromeService.Hide(_hwnd);
             return;
         }
 
+        ShowLauncher();
+    }
+
+    public void ShowLauncher()
+    {
+        // The display or its scaling may have changed while the launcher was hidden.
+        var layout = CalculateLayout();
+        if (layout != _layout)
+        {
+            _layout = layout;
+            Bindings.Update();
+            PlaceWindow();
+        }
+
         _windowChromeService.Show(_hwnd);
         _windowChromeService.BringToForeground(_hwnd);
         Activate();
-        SearchInput.Focus(FocusState.Programmatic);
-        SearchInput.SelectAll();
+        if (!_isFirstRunDialogOpen)
+        {
+            SearchInput.Focus(FocusState.Programmatic);
+            SearchInput.SelectAll();
+        }
     }
 
     private void RegisterInitialLauncherHotkey()
     {
-        var requestedHotkey = ViewModel.LauncherHotkey;
-        if (TryRegisterAndSaveLauncherHotkey(requestedHotkey))
+        var requested = ViewModel.LauncherHotkey;
+        var active = HotkeyGesture.RegisterFirstAvailable(requested, RegisterLauncherHotkey);
+
+        // The saved choice stays as it is, so it works again once the other app lets go of it.
+        ViewModel.ActiveHotkey = active;
+        if (active == null)
         {
-            return;
+            Log.Warning("Failed to register any supported launcher hotkey");
+            NotifyFromTray(
+                "No hotkey available",
+                "Other apps are using every hotkey Winlight supports. To open Winlight, start it again from the Start menu.");
         }
-
-        if (!string.Equals(requestedHotkey, HotkeyGesture.DefaultGesture, StringComparison.Ordinal)
-            && TryRegisterAndSaveLauncherHotkey(HotkeyGesture.DefaultGesture))
+        else if (!string.Equals(active, requested, StringComparison.Ordinal))
         {
-            return;
+            Log.Warning("Launcher hotkey {Requested} is taken; using {Active}", requested, active);
+            NotifyFromTray(
+                "Hotkey changed for now",
+                $"Another app is using {DisplayName(requested)}. Press {DisplayName(active)} to open Winlight.");
         }
-
-        foreach (var option in MainViewModel.SupportedHotkeys)
+        else
         {
-            if (string.Equals(option.Gesture, requestedHotkey, StringComparison.Ordinal)
-                || string.Equals(option.Gesture, HotkeyGesture.DefaultGesture, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (TryRegisterAndSaveLauncherHotkey(option.Gesture))
-            {
-                return;
-            }
+            Log.Information("Registered launcher hotkey {Gesture}", active);
         }
-
-        Log.Warning("Failed to register any supported launcher hotkey");
     }
+
+    private static string DisplayName(string gesture) => HotkeyGesture.Normalize(gesture).DisplayName;
 
     private bool RegisterLauncherHotkey(string gesture)
         => _hotkeyService.RegisterHotkey(_hwnd, gesture, () => DispatcherQueue.TryEnqueue(ToggleVisibility));
 
-    private bool TryRegisterAndSaveLauncherHotkey(string gesture)
-    {
-        if (!RegisterLauncherHotkey(gesture))
-        {
-            return false;
-        }
-
-        ViewModel.SaveLauncherHotkey(gesture);
-        Log.Information("Registered launcher hotkey {Gesture}", gesture);
-        return true;
-    }
-
     private void SelectLauncherHotkey(object? parameter)
     {
-        if (parameter is not string gesture)
+        var previous = ViewModel.ActiveHotkey;
+        if (parameter is not string gesture || string.Equals(gesture, previous, StringComparison.Ordinal))
         {
             return;
         }
 
-        var currentHotkey = ViewModel.LauncherHotkey;
-        if (string.Equals(gesture, currentHotkey, StringComparison.Ordinal))
+        if (RegisterLauncherHotkey(gesture))
         {
+            ViewModel.SaveLauncherHotkey(gesture);
+            Log.Information("Registered launcher hotkey {Gesture}", gesture);
             return;
         }
 
-        if (TryRegisterAndSaveLauncherHotkey(gesture))
+        var active = HotkeyGesture.RegisterFirstAvailable(previous ?? HotkeyGesture.DefaultGesture, RegisterLauncherHotkey);
+        ViewModel.ActiveHotkey = active;
+        Log.Warning("Launcher hotkey {Gesture} is taken; using {Active}", gesture, active);
+        var message = $"Another app is using {DisplayName(gesture)}.";
+        if (active != null)
         {
-            return;
+            message += $" Winlight still opens with {DisplayName(active)}.";
         }
 
-        Log.Warning("Selected launcher hotkey {Gesture} is unavailable; restoring {CurrentHotkey}", gesture, currentHotkey);
-        if (!TryRegisterAndSaveLauncherHotkey(currentHotkey))
-        {
-            TryRegisterAndSaveLauncherHotkey(HotkeyGesture.DefaultGesture);
-        }
+        NotifyFromTray("Hotkey not available", message);
     }
 
     private void Window_Closed(object sender, WindowEventArgs args)
@@ -200,20 +209,6 @@ public sealed partial class MainWindow : WindowEx
         DisposeTrayIcon();
         TrayIcon?.Dispose();
         ViewModel.Dispose();
-    }
-
-    private void ResizeWindow(int widthEpx, int heightEpx)
-    {
-        var scale = _windowChromeService.GetDpiScale(_hwnd);
-        var width = (int)Math.Round(widthEpx * scale);
-        var height = (int)Math.Round(heightEpx * scale);
-
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_hwnd);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
-        if (appWindow.ClientSize.Width != width || appWindow.ClientSize.Height != height)
-        {
-            appWindow.ResizeClient(new SizeInt32(width, height));
-        }
     }
 
     private bool _resultsPanelVisible;
@@ -276,8 +271,8 @@ public sealed partial class MainWindow : WindowEx
             if (!_resultsPanelVisible)
             {
                 ResultsContainer.Visibility = Visibility.Visible;
-                ResizeWindow((int)(1024 * BaseScale), (int)(600 * BaseScale));
                 _resultsPanelVisible = true;
+                ResizeWindow();
             }
 
             ResultsList.SelectedIndex = 0;
@@ -287,8 +282,8 @@ public sealed partial class MainWindow : WindowEx
         if (_resultsPanelVisible)
         {
             ResultsContainer.Visibility = Visibility.Collapsed;
-            ResizeWindow((int)(1024 * BaseScale), (int)(TopBarHeight + 48 * BaseScale));
             _resultsPanelVisible = false;
+            ResizeWindow();
         }
     }
 
@@ -353,15 +348,20 @@ public sealed partial class MainWindow : WindowEx
 
     private async Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)
     {
-        await ViewModel.ExecuteAsync(result, revealInExplorer);
+        var execution = ViewModel.ExecuteAsync(result, revealInExplorer);
         _windowChromeService.Hide(_hwnd);
+        await execution;
     }
 
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            _windowChromeService.Hide(_hwnd);
+            // The first-run question must stay on screen: the window has no taskbar button to bring it back.
+            if (!_isFirstRunDialogOpen)
+            {
+                _windowChromeService.Hide(_hwnd);
+            }
         }
         else
         {

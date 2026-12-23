@@ -6,6 +6,8 @@ namespace Winlight.Services;
 
 public static class IndexedItemFactory
 {
+    public const string StoreAppPathPrefix = @"shell:AppsFolder\";
+
     private static readonly FrozenDictionary<string, string> ExtensionTypeHints = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         [".jpg"] = TypeHints.Image, [".jpeg"] = TypeHints.Image, [".png"] = TypeHints.Image, [".gif"] = TypeHints.Image,
@@ -121,6 +123,22 @@ public static class IndexedItemFactory
             Log.Debug(ex, "Failed to create app shortcut item for {Path}", path);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Creates an app that Windows opens by its id. The shell: path works anywhere a file path does when launching.
+    /// </summary>
+    public static SearchResult CreateStoreApp(string name, string appUserModelId)
+    {
+        var path = StoreAppPathPrefix + appUserModelId;
+        return new SearchResult
+        {
+            Id = path,
+            Title = name,
+            Subtitle = TypeHints.App,
+            Path = path,
+            TypeHint = TypeHints.App
+        };
     }
 
     private static string GetTypeHint(string extension)

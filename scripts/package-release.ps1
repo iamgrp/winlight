@@ -38,7 +38,9 @@ function Find-InnoSetupCompiler {
     return $null
 }
 
-dotnet restore (Join-Path $repoRoot "Winlight.sln")
+# Tags such as v1.2.3 set the version shown in the file properties. Anything else, such as a branch build, is a dev build.
+$assemblyVersion = if ($Version -match '^v?(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { $Matches[1] } else { "0.0.0-dev" }
+$Version = $Version -replace '[\\/:*?"<>|]', '-'
 
 foreach ($platform in $Platforms) {
     $rid = "win-$($platform.ToLowerInvariant())"
@@ -52,10 +54,21 @@ foreach ($platform in $Platforms) {
 
     dotnet publish (Join-Path $repoRoot "Winlight\Winlight.csproj") `
         -c $Configuration `
+        -r $rid `
         -p:Platform=$platform `
+        -p:Version=$assemblyVersion `
         -o $publishDir `
-        --no-restore `
         --nologo
+    if ($LASTEXITCODE -ne 0) {
+        throw "Publishing $rid failed."
+    }
+
+    # Without its own copy of the Windows App Runtime the app does not start on a clean PC.
+    foreach ($requiredFile in "Winlight.exe", "coreclr.dll", "Microsoft.ui.xaml.dll", "Microsoft.WindowsAppRuntime.dll", "e_sqlite3.dll") {
+        if (-not (Test-Path (Join-Path $publishDir $requiredFile))) {
+            throw "The $rid build is missing $requiredFile."
+        }
+    }
 
     if (Test-Path $zipPath) {
         Remove-Item $zipPath -Force
@@ -79,6 +92,9 @@ if ($BuildInstaller) {
     $installerScript = Join-Path $repoRoot "installer\Winlight.iss"
     $x64PublishDir = Join-Path $publishRoot "win-x64"
     & $iscc "/DMyAppVersion=$Version" "/DPublishDir=$x64PublishDir" $installerScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Building the installer failed."
+    }
 
     $installerPath = Join-Path $releaseRoot "Winlight-$Version-win-x64-setup.exe"
     if (-not (Test-Path $installerPath)) {

@@ -10,6 +10,20 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#D91C1C1C" />
+                    <SolidColorBrush x:Key="LauncherBorderBrush" Color="#30FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#F2F9F9F9" />
+                    <SolidColorBrush x:Key="LauncherBorderBrush" Color="#30000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LauncherBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <converters:IconConverter x:Key="IconConverter" xmlns:converters="using:Winlight.Converters"/>
         </ResourceDictionary>
     </Application.Resources>

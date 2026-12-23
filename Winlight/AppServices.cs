@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml;
 using Serilog;
 using Winlight.Services;
 using Winlight.Settings;
@@ -6,7 +5,7 @@ using Winlight.ViewModels;
 
 namespace Winlight;
 
-public sealed class AppServices
+public sealed class AppServices : IDisposable
 {
     private readonly ISettingsStore _settingsStore;
     private readonly IStartupRegistrationService _startupRegistrationService;
@@ -30,7 +29,7 @@ public sealed class AppServices
 
     public IWindowChromeService CreateWindowChromeService() => new WindowChromeService();
 
-    public MainViewModel CreateMainViewModel() =>
+    public MainViewModel CreateMainViewModel(Action exitApplication) =>
         new(
             _settingsStore,
             _startupRegistrationService,
@@ -38,7 +37,7 @@ public sealed class AppServices
             IndexManager,
             _logFileService,
             new ActionExecutor(),
-            ExitApplication);
+            exitApplication);
 
     public static void ConfigureLogging()
     {
@@ -54,10 +53,5 @@ public sealed class AppServices
             .CreateLogger();
     }
 
-    private static void ExitApplication()
-    {
-        Log.Information("Winlight exiting");
-        Log.CloseAndFlush();
-        Application.Current.Exit();
-    }
+    public void Dispose() => IndexManager.Dispose();
 }

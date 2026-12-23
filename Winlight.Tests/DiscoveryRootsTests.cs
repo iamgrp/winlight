@@ -1,4 +1,5 @@
 using Winlight.Services;
+using Winlight.Settings;
 using Xunit;
 
 namespace Winlight.Tests;
@@ -25,5 +26,22 @@ public sealed class DiscoveryRootsTests
 
         Assert.DoesNotContain(roots, root => root.Contains($"{Path.DirectorySeparatorChar}AppData{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(roots, root => string.Equals(root, Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ConfiguredRoots_ByDefault_AreOnlyTheUserFoldersPromisedAtFirstRun()
+    {
+        var roots = DiscoveryRoots.GetConfiguredRoots(new WinlightSettings());
+
+        Assert.Equal(DiscoveryRoots.GetDefaultRoots().Order(), roots.Order());
+    }
+
+    [Fact]
+    public void ConfiguredRoots_IndexAllDrives_ReturnsDriveRoots()
+    {
+        var roots = DiscoveryRoots.GetConfiguredRoots(new WinlightSettings { IndexAllDrives = true });
+
+        Assert.NotEmpty(roots);
+        Assert.All(roots, root => Assert.Equal(Path.GetPathRoot(root), root));
     }
 }

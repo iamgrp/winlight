@@ -22,12 +22,12 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
         {
-            Text = "Winlight keeps its search index on this PC and indexes common user folders only.",
+            Text = "Winlight indexes the names of your apps and of the files in your Desktop, Documents, Downloads, Pictures, Videos and Music folders. The index stays on this PC.",
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(new TextBlock
         {
-            Text = "Run at startup stays off unless you enable it from the tray settings.",
+            Text = "Winlight does not index other folders or run at startup unless you turn that on in the tray settings.",
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(new TextBlock
@@ -46,7 +46,20 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary
         };
 
-        var result = await dialog.ShowAsync();
+        // The collapsed launcher is shorter than the dialog, so make room for it.
+        _isFirstRunDialogOpen = true;
+        ResizeWindow();
+        ContentDialogResult result;
+        try
+        {
+            result = await dialog.ShowAsync();
+        }
+        finally
+        {
+            _isFirstRunDialogOpen = false;
+            ResizeWindow();
+        }
+
         ViewModel.CompleteFirstRun(result == ContentDialogResult.Primary);
     }
 }

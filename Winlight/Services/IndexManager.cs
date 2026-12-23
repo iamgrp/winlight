@@ -1,5 +1,5 @@
-using Microsoft.Data.Sqlite;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Serilog;
 using Winlight.Models;
 
@@ -7,69 +7,118 @@ namespace Winlight.Services;
 
 public sealed class IndexManager : ISearchIndex, IDisposable
 {
-    private const int CandidateLimit = 500;
-    private const int BusyRetryCount = 8;
+    private const int FallbackCandidateLimit = 500;
+    private const int PrunePageSize = 2000;
+    private const int DeleteBatchSize = 500;
+    private const long CompactionThresholdBytes = 64L * 1024 * 1024;
+    private const int SqliteCorrupt = 11;
+    private const int SqliteNotADatabase = 26;
+
     private const string SearchResultColumns = """
-                                                       i.Id,
-                                                       i.Title,
-                                                       COALESCE(i.Subtitle, '') AS Subtitle,
-                                                       i.Path,
-                                                       i.TypeHint,
-                                                       COALESCE(i.Extension, '') AS Extension,
-                                                       COALESCE(i.ParentPath, '') AS ParentPath,
-                                                       COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
-                                                       COALESCE(i.NormalizedPath, '') AS NormalizedPath,
-                                                       COALESCE(i.Acronym, '') AS Acronym,
-                                                       COALESCE(i.LastModified, 0) AS LastModified,
-                                                       COALESCE(i.LastLaunched, 0) AS LastLaunched,
-                                                       COALESCE(i.UsageCount, 0) AS UsageCount
-                                               """;
+        i.Id,
+        i.Title,
+        COALESCE(i.Subtitle, '') AS Subtitle,
+        i.Path,
+        i.TypeHint,
+        COALESCE(i.Extension, '') AS Extension,
+        COALESCE(i.ParentPath, '') AS ParentPath,
+        COALESCE(i.NormalizedTitle, '') AS NormalizedTitle,
+        COALESCE(i.NormalizedPath, '') AS NormalizedPath,
+        COALESCE(i.Acronym, '') AS Acronym,
+        COALESCE(i.LastModified, 0) AS LastModified,
+        COALESCE(i.LastLaunched, 0) AS LastLaunched,
+        COALESCE(i.UsageCount, 0) AS UsageCount
+        """;
+
+    private readonly string _databasePath;
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly SemaphoreSlim _readLock = new(1, 1);
     private SqliteConnection? _readConnection;
+    private SqliteConnection? _writeConnection;
+    private volatile bool _initialized;
+    private volatile bool _corruptionDetected;
+    private volatile bool _disposed;
 
     internal int ReadConnectionOpenCount { get; private set; }
 
     public IndexManager(string? dbPath = null)
     {
-        string databasePath;
-        if (string.IsNullOrWhiteSpace(dbPath))
-        {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var appFolder = Path.Combine(appData, "Winlight");
-            Directory.CreateDirectory(appFolder);
-            databasePath = Path.Combine(appFolder, "index.db");
-        }
-        else
-        {
-            var folder = Path.GetDirectoryName(dbPath);
-            if (!string.IsNullOrWhiteSpace(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
+        _databasePath = Path.GetFullPath(string.IsNullOrWhiteSpace(dbPath)
+            ? Path.Combine(AppDataPaths.LocalFolder, "index.db")
+            : dbPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(_databasePath)!);
 
-            databasePath = dbPath;
-        }
-
-        _connectionString = CreateConnectionString(databasePath).ConnectionString;
+        // Connections are long-lived and private: readers must not share a cache with the writer,
+        // because shared-cache table locks block searches for as long as a write is running.
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = _databasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+            DefaultTimeout = 30
+        }.ConnectionString;
     }
+
+    /// <summary>
+    /// True for the database and its -wal/-shm companions, which must never be indexed: every index write
+    /// changes them, so indexing them would trigger another write.
+    /// </summary>
+    public bool OwnsFile(string path) => path.StartsWith(_databasePath, StringComparison.OrdinalIgnoreCase);
 
     public void Dispose()
     {
-        _writeLock.Dispose();
-        _readLock.Dispose();
-        _readConnection?.Dispose();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        var hasWriteLock = _writeLock.Wait(TimeSpan.FromSeconds(3));
+        var hasReadLock = _readLock.Wait(TimeSpan.FromSeconds(3));
+        if (hasWriteLock)
+        {
+            _writeConnection?.Dispose();
+            _writeLock.Release();
+        }
+
+        if (hasReadLock)
+        {
+            _readConnection?.Dispose();
+            _readLock.Release();
+        }
     }
 
+    /// <summary>
+    /// Creates or upgrades the database. A corrupt database is replaced: everything in it can be rebuilt from disk.
+    /// </summary>
     public void Initialize()
     {
         _writeLock.Wait();
         try
         {
-            using var connection = new SqliteConnection(_connectionString);
-            connection.Open();
-            IndexSchema.Initialize(connection);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_corruptionDetected)
+            {
+                DeleteDatabase();
+            }
+            else if (_initialized)
+            {
+                return;
+            }
+
+            try
+            {
+                IndexSchema.Initialize(GetWriteConnection());
+            }
+            catch (SqliteException ex) when (IsCorruption(ex))
+            {
+                Log.Error(ex, "The search index is corrupt and will be rebuilt");
+                DeleteDatabase();
+                IndexSchema.Initialize(GetWriteConnection());
+            }
+
+            _initialized = true;
         }
         finally
         {
@@ -77,133 +126,171 @@ public sealed class IndexManager : ISearchIndex, IDisposable
         }
     }
 
-    public string BeginScan() => Guid.NewGuid().ToString("N");
+    public IndexScan BeginScan() => new();
 
-    public Task InsertOrUpdateAsync(IEnumerable<SearchResult> results)
+    /// <summary>
+    /// Adds new items and updates changed ones. Rows that already match are left untouched.
+    /// </summary>
+    public async Task InsertOrUpdateAsync(IEnumerable<SearchResult> results, IndexScan? scan = null)
     {
-        return InsertOrUpdateAsync(results, scanId: null);
-    }
-
-    public Task InsertOrUpdateAsync(IEnumerable<SearchResult> results, string? scanId)
-        => ExecuteWriteAsync(() => InsertOrUpdateCoreAsync(results, scanId));
-
-    private async Task InsertOrUpdateCoreAsync(IEnumerable<SearchResult> results, string? scanId)
-    {
-        var items = results.Select(result => IndexItemStorageMapper.PrepareForStorage(result, scanId)).ToList();
+        var items = results.Select(IndexItemStorageMapper.PrepareForStorage).ToList();
         if (items.Count == 0)
         {
             return;
         }
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
-
         const string sql = """
-                                       INSERT INTO Items (
-                                           Id,
-                                           Title,
-                                           Subtitle,
-                                           Path,
-                                           TypeHint,
-                                           Extension,
-                                           ParentPath,
-                                           NormalizedTitle,
-                                           NormalizedPath,
-                                           Acronym,
-                                           LastModified,
-                                           LastSeenScanId
-                                       )
-                                       VALUES (
-                                           @Id,
-                                           @Title,
-                                           @Subtitle,
-                                           @Path,
-                                           @TypeHint,
-                                           @Extension,
-                                           @ParentPath,
-                                           @NormalizedTitle,
-                                           @NormalizedPath,
-                                           @Acronym,
-                                           @LastModified,
-                                           @LastSeenScanId
-                                       )
-                                       ON CONFLICT(Id) DO UPDATE SET
-                                           Title=excluded.Title,
-                                           Subtitle=excluded.Subtitle,
-                                           Path=excluded.Path,
-                                           TypeHint=excluded.TypeHint,
-                                           Extension=excluded.Extension,
-                                           ParentPath=excluded.ParentPath,
-                                           NormalizedTitle=excluded.NormalizedTitle,
-                                           NormalizedPath=excluded.NormalizedPath,
-                                           Acronym=excluded.Acronym,
-                                           LastModified=excluded.LastModified,
-                                           LastSeenScanId=COALESCE(excluded.LastSeenScanId, Items.LastSeenScanId);
-                           """;
+            INSERT INTO Items (
+                Id, Title, Subtitle, Path, TypeHint, Extension, ParentPath,
+                NormalizedTitle, NormalizedPath, Acronym, LastModified)
+            VALUES (
+                @Id, @Title, @Subtitle, @Path, @TypeHint, @Extension, @ParentPath,
+                @NormalizedTitle, @NormalizedPath, @Acronym, @LastModified)
+            ON CONFLICT(Id) DO UPDATE SET
+                Title = excluded.Title,
+                Subtitle = excluded.Subtitle,
+                Path = excluded.Path,
+                TypeHint = excluded.TypeHint,
+                Extension = excluded.Extension,
+                ParentPath = excluded.ParentPath,
+                NormalizedTitle = excluded.NormalizedTitle,
+                NormalizedPath = excluded.NormalizedPath,
+                Acronym = excluded.Acronym,
+                LastModified = excluded.LastModified
+            WHERE Items.LastModified IS NOT excluded.LastModified
+               OR Items.Title IS NOT excluded.Title
+               OR Items.Subtitle IS NOT excluded.Subtitle
+               OR Items.Path IS NOT excluded.Path
+               OR Items.TypeHint IS NOT excluded.TypeHint
+               OR Items.NormalizedTitle IS NOT excluded.NormalizedTitle
+               OR Items.NormalizedPath IS NOT excluded.NormalizedPath
+               OR Items.Acronym IS NOT excluded.Acronym;
+            """;
 
-        await connection.ExecuteAsync(sql, items, transaction).ConfigureAwait(false);
-        await transaction.CommitAsync().ConfigureAwait(false);
+        await WriteAsync(connection =>
+        {
+            using var transaction = connection.BeginTransaction();
+            connection.Execute(sql, items, transaction);
+            transaction.Commit();
+            return items.Count;
+        }).ConfigureAwait(false);
+
+        if (scan != null)
+        {
+            foreach (var item in items)
+            {
+                scan.MarkSeen(item.Id);
+            }
+        }
     }
 
-    public Task<int> PruneMissingFromScanAsync(string scanId, IReadOnlyList<string>? scannedRoots = null, int batchSize = 1000)
-        => ExecuteWriteAsync(() => PruneMissingFromScanCoreAsync(scanId, scannedRoots, batchSize));
+    /// <summary>
+    /// Deletes rows the scan did not see, unless <paramref name="shouldKeep"/> vouches for them.
+    /// The write lock is only held while each batch is deleted.
+    /// </summary>
+    public Task<int> PruneAsync(
+        IndexScan scan,
+        Func<SearchResult, bool> shouldKeep,
+        bool appsOnly = false,
+        CancellationToken cancellationToken = default)
+        => Task.Run(
+            async () =>
+            {
+                var removed = 0;
+                var lastKey = 0L;
+                using var connection = new SqliteConnection(_connectionString);
+                connection.Open();
 
-    private async Task<int> PruneMissingFromScanCoreAsync(string scanId, IReadOnlyList<string>? scannedRoots, int batchSize)
-    {
-        var removed = 0;
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var page = connection.Query<StoredItem>($"""
+                        SELECT ItemKey, Id, Path, TypeHint
+                        FROM Items
+                        WHERE ItemKey > @LastKey {(appsOnly ? "AND TypeHint = 'App'" : string.Empty)}
+                        ORDER BY ItemKey
+                        LIMIT @PageSize;
+                        """, new { LastKey = lastKey, PageSize = PrunePageSize }).AsList();
+                    if (page.Count == 0)
+                    {
+                        return removed;
+                    }
 
-        while (true)
+                    lastKey = page[^1].ItemKey;
+                    var staleKeys = page
+                        .Where(item => !scan.HasSeen(item.Id)
+                            && !shouldKeep(new SearchResult { Id = item.Id, Path = item.Path, TypeHint = item.TypeHint }))
+                        .Select(item => item.ItemKey);
+                    foreach (var keys in staleKeys.Chunk(DeleteBatchSize))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        removed += await WriteAsync(writer => writer.Execute("DELETE FROM Items WHERE ItemKey IN @Keys;", new { Keys = keys }))
+                            .ConfigureAwait(false);
+                    }
+                }
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Truncates the write-ahead log and returns unused space to the disk once enough of it has built up.
+    /// </summary>
+    public Task CompactAsync()
+        => WriteAsync(connection =>
         {
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync().ConfigureAwait(false);
-            var candidates = (await connection.QueryAsync<SearchResult>("""
-                                                                                        SELECT Id, Path
-                                                                                        FROM Items
-                                                                                        WHERE LastSeenScanId IS NULL OR LastSeenScanId <> @ScanId
-                                                                                        LIMIT @BatchSize;
-                                                                        """, new { ScanId = scanId, BatchSize = batchSize }).ConfigureAwait(false)).ToList();
-
-            if (candidates.Count == 0)
+            var pageSize = connection.ExecuteScalar<long>("PRAGMA page_size;");
+            var pageCount = connection.ExecuteScalar<long>("PRAGMA page_count;");
+            var freePages = connection.ExecuteScalar<long>("PRAGMA freelist_count;");
+            if (freePages * pageSize >= CompactionThresholdBytes && freePages * 4 >= pageCount)
             {
-                return removed;
+                Log.Information("Compacting the search index; {FreeMegabytes} MB is unused", freePages * pageSize / (1024 * 1024));
+                connection.Execute("INSERT INTO ItemsSearch(ItemsSearch) VALUES('optimize');", commandTimeout: 0);
+                connection.Execute("VACUUM;", commandTimeout: 0);
             }
 
-            var missingIds = new List<string>();
-            var existingIds = new List<string>();
-            var skippedIds = new List<string>();
-            foreach (var candidate in candidates)
-            {
-                if (scannedRoots is { Count: > 0 } && !DiscoveryRoots.IsUnderAnyRoot(candidate.Path, scannedRoots))
-                {
-                    skippedIds.Add(candidate.Id);
-                    continue;
-                }
+            connection.Execute("PRAGMA wal_checkpoint(TRUNCATE);", commandTimeout: 0);
+            return 0;
+        });
 
-                if (PathStillExists(candidate.Path))
-                {
-                    existingIds.Add(candidate.Id);
-                }
-                else
-                {
-                    missingIds.Add(candidate.Id);
-                }
-            }
+    public Task IncrementUsageCountAsync(string id)
+        => WriteAsync(connection => connection.Execute("""
+            UPDATE Items
+            SET UsageCount = COALESCE(UsageCount, 0) + 1,
+                LastLaunched = @Now
+            WHERE Id = @Id;
+            """, new { Id = id, Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }));
 
-            await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
-            if (missingIds.Count > 0)
-            {
-                removed += await connection.ExecuteAsync("DELETE FROM Items WHERE Id IN @Ids;", new { Ids = missingIds }, transaction).ConfigureAwait(false);
-            }
+    public Task DeleteTreeAsync(string path) => DeleteTreesAsync([path]);
 
-            var idsToUpdate = existingIds.Concat(skippedIds).ToList();
-            if (idsToUpdate.Count > 0)
-            {
-                await connection.ExecuteAsync("UPDATE Items SET LastSeenScanId = @ScanId WHERE Id IN @Ids;", new { ScanId = scanId, Ids = idsToUpdate }, transaction).ConfigureAwait(false);
-            }
-
-            await transaction.CommitAsync().ConfigureAwait(false);
+    /// <summary>
+    /// Deletes each path and everything below it. Ids are full paths, so a range over the unique Id index finds
+    /// descendants without scanning the table.
+    /// </summary>
+    public Task DeleteTreesAsync(IReadOnlyCollection<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            return Task.CompletedTask;
         }
+
+        var ranges = paths.Select(path =>
+        {
+            var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return new
+            {
+                Path = path,
+                From = trimmed + Path.DirectorySeparatorChar,
+                To = trimmed + (char)(Path.DirectorySeparatorChar + 1)
+            };
+        }).ToList();
+
+        return WriteAsync(connection =>
+        {
+            using var transaction = connection.BeginTransaction();
+            var removed = connection.Execute("DELETE FROM Items WHERE Id = @Path;", ranges, transaction);
+            removed += connection.Execute("DELETE FROM Items WHERE Id >= @From AND Id < @To;", ranges, transaction);
+            transaction.Commit();
+            return removed;
+        });
     }
 
     public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
@@ -212,7 +299,7 @@ public sealed class IndexManager : ISearchIndex, IDisposable
     private async Task<List<SearchResult>> SearchCoreAsync(string query, string filter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(query))
+        if (!_initialized || _disposed || string.IsNullOrWhiteSpace(query))
         {
             return [];
         }
@@ -221,43 +308,49 @@ public sealed class IndexManager : ISearchIndex, IDisposable
         {
             var normalizedQuery = SearchText.Normalize(query);
             var queryTokens = SearchText.Tokenize(normalizedQuery);
-            var ftsQuery = SearchText.BuildFtsPrefixQuery(normalizedQuery);
 
-            if (SearchText.IsSimpleFtsQuery(normalizedQuery) && !string.IsNullOrWhiteSpace(ftsQuery))
+            if (normalizedQuery.Length > 0)
             {
-                var ftsCandidates = await QueryFtsCandidatesAsync(ftsQuery, filter, cancellationToken).ConfigureAwait(false);
-                var ftsResults = RankCandidates(ftsCandidates, query, normalizedQuery, queryTokens, cancellationToken);
-                if (ftsResults.Count > 0)
+                var indexed = IndexCandidateQuery.CreateIndexed(normalizedQuery, filter);
+                var candidates = await QueryAsync(indexed, cancellationToken).ConfigureAwait(false);
+                var ranked = Rank(candidates, query, normalizedQuery, queryTokens, cancellationToken, out var hasDirectMatch);
+                if (hasDirectMatch)
                 {
-                    return ftsResults;
+                    return ranked;
                 }
             }
 
-            var candidates = await QueryCandidatesAsync(query, filter, cancellationToken).ConfigureAwait(false);
-            return RankCandidates(candidates, query, normalizedQuery, queryTokens, cancellationToken);
+            // Nothing matched by word or prefix, so look for the text anywhere in a name or path.
+            var fallback = IndexCandidateQuery.CreateFallback(query, filter, FallbackCandidateLimit);
+            var fallbackCandidates = await QueryAsync(fallback, cancellationToken).ConfigureAwait(false);
+            return Rank(fallbackCandidates, query, normalizedQuery, queryTokens, cancellationToken, out _);
         }
         catch (SqliteException ex)
         {
-            Log.Warning(ex, "Search failed for query {Query}", query);
-            return new List<SearchResult>();
+            NoteCorruption(ex);
+            Log.Warning(ex, "Search failed");
+            return [];
         }
     }
 
-    private static List<SearchResult> RankCandidates(
+    private static List<SearchResult> Rank(
         IReadOnlyList<SearchResult> candidates,
         string query,
         string normalizedQuery,
         string[] queryTokens,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out bool hasDirectMatch)
     {
-        var matches = new List<SearchResult>(Math.Min(candidates.Count, 20));
+        hasDirectMatch = false;
+        var matches = new List<SearchResult>();
         foreach (var result in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            result.Score = SearchRanker.Score(result, query, normalizedQuery, queryTokens);
+            result.Score = SearchRanker.Score(result, query, normalizedQuery, queryTokens, out var isDirectMatch);
             if (result.Score > 0)
             {
                 matches.Add(result);
+                hasDirectMatch |= isDirectMatch;
             }
         }
 
@@ -268,74 +361,14 @@ public sealed class IndexManager : ISearchIndex, IDisposable
             .ToList();
     }
 
-    public Task IncrementUsageCountAsync(string id)
-        => ExecuteWriteAsync(() => IncrementUsageCountCoreAsync(id));
-
-    private async Task IncrementUsageCountCoreAsync(string id)
-    {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        const string sql = """
-                                       UPDATE Items
-                                       SET UsageCount = COALESCE(UsageCount, 0) + 1,
-                                           LastLaunched = @Now
-                                       WHERE Id = @Id;
-                           """;
-
-        await connection.ExecuteAsync(sql, new { Id = id, Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }).ConfigureAwait(false);
-    }
-
-    public Task DeleteTreeAsync(string path)
-        => ExecuteWriteAsync(() => DeleteTreeCoreAsync(path));
-
-    private async Task DeleteTreeCoreAsync(string path)
-    {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        var prefix = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        await connection.ExecuteAsync("""
-                                                  DELETE FROM Items
-                                                  WHERE Id = @Path
-                                                     OR Path = @Path
-                                                     OR Path LIKE @Prefix ESCAPE '\';
-                                      """, new
-        {
-            Path = path,
-            Prefix = SearchText.EscapeLike(prefix) + "%"
-        }).ConfigureAwait(false);
-    }
-
-    private async Task<List<SearchResult>> QueryCandidatesAsync(string query, string filter, CancellationToken cancellationToken)
+    private async Task<List<SearchResult>> QueryAsync(IndexCandidateQuery query, CancellationToken cancellationToken)
     {
         await _readLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var connection = await GetReadConnectionAsync().ConfigureAwait(false);
-            var candidateQuery = IndexCandidateQuery.Create(query, CandidateLimit);
-            var filterClause = GetFilterClause(filter);
-            var sql = $"""
-                                   SELECT
-                                       {SearchResultColumns}
-                                   FROM Items i
-                                   WHERE ({candidateQuery.WhereClause})
-                                     {filterClause}
-                                   ORDER BY
-                                       CASE
-                                           WHEN i.NormalizedTitle = @NormalizedQuery THEN 1
-                                           WHEN i.NormalizedTitle LIKE @PrefixQuery ESCAPE '\' THEN 2
-                                           WHEN i.Acronym LIKE @PrefixQuery ESCAPE '\' THEN 2
-                                           WHEN i.NormalizedTitle LIKE @ContainsQuery ESCAPE '\' THEN 3
-                                           WHEN i.NormalizedPath LIKE @ContainsQuery ESCAPE '\' THEN 4
-                                           ELSE 5
-                                       END
-                                   LIMIT @CandidateLimit;
-                       """;
-
-            var command = new CommandDefinition(sql, candidateQuery, cancellationToken: cancellationToken);
-            var results = await connection.QueryAsync<SearchResult>(command).ConfigureAwait(false);
-            return results.ToList();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var sql = $"SELECT {SearchResultColumns} FROM Items i {query.Clauses}";
+            return GetReadConnection().Query<SearchResult>(sql, query).AsList();
         }
         finally
         {
@@ -343,146 +376,103 @@ public sealed class IndexManager : ISearchIndex, IDisposable
         }
     }
 
-    private async Task<List<SearchResult>> QueryFtsCandidatesAsync(string ftsQuery, string filter, CancellationToken cancellationToken)
+    private SqliteConnection GetReadConnection()
     {
-        await _readLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (_readConnection == null)
         {
-            var connection = await GetReadConnectionAsync().ConfigureAwait(false);
-            var filterClause = GetFilterClause(filter);
-            var sql = $"""
-                                   SELECT
-                                       {SearchResultColumns}
-                                   FROM Items i
-                                   WHERE i.rowid IN (
-                                       SELECT rowid
-                                       FROM ItemsSearch
-                                       WHERE ItemsSearch MATCH @FtsQuery
-                                   )
-                                     {filterClause}
-                                   LIMIT @CandidateLimit;
-                       """;
+            _readConnection = OpenConnection("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384; PRAGMA mmap_size = 268435456;");
+            ReadConnectionOpenCount++;
+        }
 
-            var command = new CommandDefinition(sql, new { FtsQuery = ftsQuery, CandidateLimit }, cancellationToken: cancellationToken);
-            var results = await connection.QueryAsync<SearchResult>(command).ConfigureAwait(false);
-            return results.ToList();
-        }
-        finally
-        {
-            _readLock.Release();
-        }
+        return _readConnection;
     }
 
-    private async Task<SqliteConnection> GetReadConnectionAsync()
-    {
-        if (_readConnection is { State: System.Data.ConnectionState.Open })
-        {
-            return _readConnection;
-        }
+    // synchronous=NORMAL cannot corrupt a WAL database; a power cut can only lose the newest index updates.
+    private SqliteConnection GetWriteConnection()
+        => _writeConnection ??= OpenConnection("PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 16777216;");
 
-        _readConnection?.Dispose();
+    private SqliteConnection OpenConnection(string pragmas)
+    {
         var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await ApplyReadPerformancePragmasAsync(connection).ConfigureAwait(false);
-        _readConnection = connection;
-        ReadConnectionOpenCount++;
-        return connection;
-    }
-
-    private static async Task ApplyReadPerformancePragmasAsync(SqliteConnection connection)
-    {
-        await connection.ExecuteAsync("PRAGMA temp_store = MEMORY;").ConfigureAwait(false);
-        await connection.ExecuteAsync("PRAGMA cache_size = -16384;").ConfigureAwait(false);
-        await connection.ExecuteAsync("PRAGMA mmap_size = 268435456;").ConfigureAwait(false);
-    }
-
-    private static bool PathStillExists(string path)
-    {
-        return File.Exists(path) || Directory.Exists(path);
-    }
-
-    private static string GetFilterClause(string filter)
-    {
-        return filter switch
-        {
-            "Apps" or "App" => "AND i.TypeHint = 'App'",
-            "FilesAndFolders" => "AND i.TypeHint <> 'App'",
-            "Image" => "AND i.TypeHint = 'Image'",
-            "Video" => "AND i.TypeHint = 'Video'",
-            _ => string.Empty
-        };
-    }
-
-    private static SqliteConnectionStringBuilder CreateConnectionString(string databasePath)
-        => new()
-        {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
-            DefaultTimeout = 30
-        };
-
-    private async Task ExecuteWriteAsync(Func<Task> action)
-    {
-        await _writeLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            await ExecuteWithBusyRetryAsync(action).ConfigureAwait(false);
+            connection.Open();
+            connection.Execute(pragmas);
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Runs a write on a background thread. SQLite calls are synchronous even through async APIs,
+    /// so running them inline would block the caller, which may be the UI thread.
+    /// </summary>
+    private Task<T> WriteAsync<T>(Func<SqliteConnection, T> action)
+        => Task.Run(async () =>
+        {
+            await _writeLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return action(GetWriteConnection());
+            }
+            catch (SqliteException ex)
+            {
+                NoteCorruption(ex);
+                throw;
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        });
+
+    private void NoteCorruption(SqliteException ex)
+    {
+        if (IsCorruption(ex))
+        {
+            _corruptionDetected = true;
+        }
+    }
+
+    internal static bool IsCorruption(SqliteException ex)
+        => ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase;
+
+    private void DeleteDatabase()
+    {
+        _initialized = false;
+        _readLock.Wait();
+        try
+        {
+            _writeConnection?.Dispose();
+            _writeConnection = null;
+            _readConnection?.Dispose();
+            _readConnection = null;
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                File.Delete(_databasePath + suffix);
+            }
+
+            _corruptionDetected = false;
         }
         finally
         {
-            _writeLock.Release();
+            _readLock.Release();
         }
     }
 
-    private async Task<T> ExecuteWriteAsync<T>(Func<Task<T>> action)
+    private sealed class StoredItem
     {
-        await _writeLock.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            return await ExecuteWithBusyRetryAsync(action).ConfigureAwait(false);
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
+        public long ItemKey { get; init; }
+
+        public string Id { get; init; } = string.Empty;
+
+        public string Path { get; init; } = string.Empty;
+
+        public string TypeHint { get; init; } = string.Empty;
     }
-
-    private static async Task ExecuteWithBusyRetryAsync(Func<Task> action)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                await action().ConfigureAwait(false);
-                return;
-            }
-            catch (SqliteException ex) when (IsBusyOrLocked(ex) && attempt < BusyRetryCount - 1)
-            {
-                await Task.Delay(GetBusyRetryDelay(attempt)).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private static async Task<T> ExecuteWithBusyRetryAsync<T>(Func<Task<T>> action)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                return await action().ConfigureAwait(false);
-            }
-            catch (SqliteException ex) when (IsBusyOrLocked(ex) && attempt < BusyRetryCount - 1)
-            {
-                await Task.Delay(GetBusyRetryDelay(attempt)).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private static bool IsBusyOrLocked(SqliteException ex)
-        => ex.SqliteErrorCode is 5 or 6;
-
-    private static TimeSpan GetBusyRetryDelay(int attempt)
-        => TimeSpan.FromMilliseconds(50 * (1 << attempt));
-
 }

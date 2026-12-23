@@ -9,10 +9,7 @@ namespace Winlight.Settings;
 public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsStore
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
-    private static readonly string DefaultSettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Winlight",
-        "config.json");
+    private static readonly string DefaultSettingsFile = Path.Combine(AppDataPaths.RoamingFolder, "config.json");
 
     private readonly string _settingsFile = settingsFile ?? DefaultSettingsFile;
 
@@ -46,7 +43,18 @@ public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsSt
         try
         {
             var json = JsonSerializer.Serialize(settings, SerializerOptions);
-            File.WriteAllText(_settingsFile, json);
+
+            // Write a complete file first, then swap it in, so an interrupted save cannot leave half a file behind.
+            var temporaryFile = _settingsFile + ".tmp";
+            using (var stream = new FileStream(temporaryFile, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryFile, _settingsFile, overwrite: true);
         }
         catch (Exception ex)
         {
@@ -56,7 +64,7 @@ public sealed class JsonSettingsStore(string? settingsFile = null) : ISettingsSt
 
     private static void NormalizeLegacySettings(WinlightSettings settings)
     {
-        // The indexed-folders UI was removed; always use drive-based discovery roots.
+        // The indexed-folders UI was removed, so ignore folder lists saved by older versions.
         settings.UseCustomIndexedLocations = false;
         settings.IndexedLocations.Clear();
     }

@@ -9,7 +9,7 @@ public sealed class FileIndexerTests
     [Fact]
     public void GetIndexRoots_OrdersNonSystemDrivesBeforeSystemDrive()
     {
-        var settingsStore = new InMemorySettingsStore(new WinlightSettings());
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings { IndexAllDrives = true });
         var indexer = new FileIndexer(settingsStore);
         var systemDrive = DiscoveryRoots.NormalizeRoot(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
         var roots = indexer.GetIndexRoots().Where(root => root.EndsWith(@":\", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -35,7 +35,7 @@ public sealed class FileIndexerTests
         await File.WriteAllTextAsync(visibleFile, "visible");
         var indexer = new FileIndexer();
 
-        var results = indexer.EnumerateDirectory(root, isExplicitRoot: true).ToList();
+        var results = indexer.EnumerateRoot(root).ToList();
 
         Assert.Contains(results, result => result.Path == visibleFile);
         Assert.DoesNotContain(results, result => result.Path == hiddenFile);
@@ -55,7 +55,7 @@ public sealed class FileIndexerTests
         await File.WriteAllTextAsync(docFile, "readme");
         var indexer = new FileIndexer();
 
-        var results = indexer.EnumerateDirectory(root, isExplicitRoot: true).ToList();
+        var results = indexer.EnumerateRoot(root).ToList();
 
         Assert.Contains(results, result => result.Path == docFile);
         Assert.DoesNotContain(results, result => result.Path.Contains("node_modules", StringComparison.OrdinalIgnoreCase));
@@ -69,7 +69,7 @@ public sealed class FileIndexerTests
         await File.WriteAllTextAsync(child, "child");
         var indexer = new FileIndexer();
 
-        var results = indexer.EnumerateDirectory(root, isExplicitRoot: true).ToList();
+        var results = indexer.EnumerateRoot(root).ToList();
 
         Assert.Contains(results, result => result.Path == root && result.TypeHint == "Folder");
         Assert.Contains(results, result => result.Path == child);

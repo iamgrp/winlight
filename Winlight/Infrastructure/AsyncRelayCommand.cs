@@ -27,7 +27,8 @@ public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canEx
     {
         try
         {
-            await executeAsync().ConfigureAwait(false);
+            // Stay on the calling thread: menu items may only be updated from the UI thread.
+            await executeAsync();
         }
         catch (Exception ex)
         {

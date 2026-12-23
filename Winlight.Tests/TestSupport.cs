@@ -16,13 +16,37 @@ internal static class TestFactory
         return index;
     }
 
+    public static string CreateTempDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Winlight.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    public static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutSeconds = 10)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(50);
+        }
+
+        return condition();
+    }
+
     public static MainViewModel CreateViewModel(InMemorySettingsStore settingsStore, RecordingIndexingCoordinator indexingCoordinator)
         => CreateViewModel(settingsStore, indexingCoordinator, CreateIndex());
 
     public static MainViewModel CreateViewModel(
         InMemorySettingsStore settingsStore,
         RecordingIndexingCoordinator indexingCoordinator,
-        ISearchIndex searchIndex)
+        ISearchIndex searchIndex,
+        ISearchResultActionService? actionService = null)
     {
         return new MainViewModel(
             settingsStore,
@@ -30,7 +54,7 @@ internal static class TestFactory
             indexingCoordinator,
             searchIndex,
             new NoOpLogFileService(),
-            new NoOpSearchResultActionService(),
+            actionService ?? new RecordingActionService(),
             () => { });
     }
 
@@ -101,6 +125,7 @@ internal sealed class InMemorySettingsStore : ISettingsStore
         {
             RunAtStartup = settings.RunAtStartup,
             EnableBackgroundIndexing = settings.EnableBackgroundIndexing,
+            IndexAllDrives = settings.IndexAllDrives,
             HasCompletedFirstRun = settings.HasCompletedFirstRun,
             UseCustomIndexedLocations = settings.UseCustomIndexedLocations,
             IndexedLocations = settings.IndexedLocations.ToList(),
@@ -156,6 +181,8 @@ internal sealed class ScriptedSearchIndex : ISearchIndex
 
     public List<string> IncrementedIds { get; } = [];
 
+    public Task IncrementResult { get; set; } = Task.CompletedTask;
+
     public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
     {
         var completion = new TaskCompletionSource<List<SearchResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -166,7 +193,7 @@ internal sealed class ScriptedSearchIndex : ISearchIndex
     public Task IncrementUsageCountAsync(string id)
     {
         IncrementedIds.Add(id);
-        return Task.CompletedTask;
+        return IncrementResult;
     }
 
     public void CompleteNext(params SearchResult[] results)
@@ -194,11 +221,11 @@ internal sealed class NoOpLogFileService : ILogFileService
     }
 }
 
-internal sealed class NoOpSearchResultActionService : ISearchResultActionService
+internal sealed class RecordingActionService : ISearchResultActionService
 {
-    public void Execute(SearchResult result)
-    {
-    }
+    public List<string> ExecutedIds { get; } = [];
+
+    public void Execute(SearchResult result) => ExecutedIds.Add(result.Id);
 
     public void RevealInExplorer(SearchResult result)
     {
@@ -207,4 +234,11 @@ internal sealed class NoOpSearchResultActionService : ISearchResultActionService
     public void CopyPath(SearchResult result)
     {
     }
+}
+
+internal sealed class FakeStoreAppCatalog(params StoreApp[] apps) : IStoreAppCatalog
+{
+    public IReadOnlyList<StoreApp>? Apps { get; set; } = apps;
+
+    public IReadOnlyList<StoreApp>? GetApps() => Apps;
 }

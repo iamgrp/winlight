@@ -13,6 +13,7 @@ public sealed class WinlightSettingsTests
 
         Assert.False(settings.RunAtStartup);
         Assert.False(settings.EnableBackgroundIndexing);
+        Assert.False(settings.IndexAllDrives);
         Assert.False(settings.HasCompletedFirstRun);
         Assert.False(settings.UseCustomIndexedLocations);
         Assert.Empty(settings.IndexedLocations);

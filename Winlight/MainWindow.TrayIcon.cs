@@ -51,6 +51,18 @@ public sealed partial class MainWindow
         }
     }
 
+    private void NotifyFromTray(string title, string message)
+    {
+        try
+        {
+            TrayIcon.ShowNotification(title, message);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to show tray notification");
+        }
+    }
+
     private int GetTrayIconSize()
     {
         var scale = _windowChromeService.GetDpiScale(_hwnd);

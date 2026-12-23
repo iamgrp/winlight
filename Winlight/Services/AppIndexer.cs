@@ -1,53 +1,60 @@
-using Winlight.Models;
 using Serilog;
+using Winlight.Models;
 
 namespace Winlight.Services;
 
-public sealed class AppIndexer
+/// <param name="IsComplete">False when some apps could not be listed, so missing ones must not be treated as uninstalled.</param>
+public sealed record AppScanResult(IReadOnlyList<SearchResult> Apps, bool IsComplete);
+
+public sealed class AppIndexer(IStoreAppCatalog? storeAppCatalog = null, IReadOnlyList<string>? shortcutFolders = null)
 {
-    public IEnumerable<SearchResult> GetApps()
+    private readonly IStoreAppCatalog _storeAppCatalog = storeAppCatalog ?? new ShellStoreAppCatalog();
+
+    public IReadOnlyList<string> ShortcutFolders { get; } = shortcutFolders ??
+    [
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)
+    ];
+
+    public AppScanResult GetApps()
     {
         var apps = new List<SearchResult>();
+        foreach (var folder in ShortcutFolders)
+        {
+            ScanDirectory(folder, apps);
+        }
 
-        var userStartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs");
-        var systemStartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\Start Menu\Programs");
+        var storeApps = _storeAppCatalog.GetApps();
+        if (storeApps != null)
+        {
+            var knownTitles = apps.Select(app => app.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            apps.AddRange(storeApps
+                .Where(app => !knownTitles.Contains(app.Name))
+                .Select(app => IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId)));
+        }
 
-        ScanDirectory(userStartMenu, apps);
-        ScanDirectory(systemStartMenu, apps);
-
-        return apps;
+        return new AppScanResult(apps, IsComplete: storeApps != null);
     }
 
-    private static void ScanDirectory(string dir, List<SearchResult> apps)
+    private static void ScanDirectory(string directory, List<SearchResult> apps)
     {
-        try
+        if (!Directory.Exists(directory))
         {
-            if (!Directory.Exists(dir))
-            {
-                return;
-            }
+            return;
+        }
 
-            foreach (var file in SafeEnumerate(dir, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"))
+        foreach (var file in SafeEnumerate(directory, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"))
+        {
+            var app = IndexedItemFactory.CreateAppShortcut(file);
+            if (app != null)
             {
-                var app = IndexedItemFactory.CreateAppShortcut(file);
-                if (app != null)
-                {
-                    apps.Add(app);
-                }
-            }
-
-            foreach (var subDir in SafeEnumerate(dir, Directory.EnumerateDirectories, "app subdirectories"))
-            {
-                ScanDirectory(subDir, apps);
+                apps.Add(app);
             }
         }
-        catch (UnauthorizedAccessException ex)
+
+        foreach (var subdirectory in SafeEnumerate(directory, Directory.EnumerateDirectories, "app subdirectories"))
         {
-            Log.Warning(ex, "Failed to scan app directory: {Dir}", dir);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to scan app directory: {Dir}", dir);
+            ScanDirectory(subdirectory, apps);
         }
     }
 
@@ -60,14 +67,9 @@ public sealed class AppIndexer
         {
             return enumerate(directory).ToArray();
         }
-        catch (UnauthorizedAccessException ex)
-        {
-            Log.Warning(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
-            return [];
-        }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
+            Log.Warning(ex, "Failed to enumerate {Description} in {Directory}", description, directory);
             return [];
         }
     }

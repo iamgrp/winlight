@@ -4,7 +4,7 @@ namespace Winlight.Services;
 
 internal static class IndexItemStorageMapper
 {
-    public static SearchResult PrepareForStorage(SearchResult result, string? scanId)
+    public static SearchResult PrepareForStorage(SearchResult result)
     {
         var normalizedTitle = SearchText.Normalize(result.Title);
         var normalizedPath = SearchText.Normalize(result.Path);
@@ -22,8 +22,7 @@ internal static class IndexItemStorageMapper
             Acronym = SearchText.BuildAcronym(result.Title),
             LastModified = result.LastModified,
             LastLaunched = result.LastLaunched,
-            UsageCount = result.UsageCount,
-            LastSeenScanId = scanId
+            UsageCount = result.UsageCount
         };
     }
 }

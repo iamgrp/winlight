@@ -1,79 +1,58 @@
+using Serilog;
 using Winlight.Models;
 using Winlight.Settings;
-using Serilog;
 
 namespace Winlight.Services;
 
-public sealed class FileIndexer(ISettingsStore? settingsStore = null)
+public sealed class FileIndexer(ISettingsStore? settingsStore = null, IReadOnlyList<string>? roots = null)
 {
+    private static readonly EnumerationOptions EnumerationOptions = new()
+    {
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
     public IReadOnlyList<string> GetIndexRoots()
     {
+        if (roots != null)
+        {
+            return roots;
+        }
+
         var settings = settingsStore?.Load() ?? new WinlightSettings();
         return DiscoveryRoots.GetConfiguredRoots(settings);
     }
 
-    public IEnumerable<SearchResult> EnumerateFilesAndFolders()
-        => EnumerateRoots(GetIndexRoots());
+    /// <summary>
+    /// Returns a root folder and everything indexable below it.
+    /// </summary>
+    public IEnumerable<SearchResult> EnumerateRoot(string root)
+        => EnumerateDirectory(root, new IndexPathPolicy([root]), isExplicitRoot: true);
 
-    public IEnumerable<SearchResult> EnumerateRoots(IEnumerable<string> roots)
-    {
-        foreach (var folder in DiscoveryRoots.OrderRootsForIndexing(DiscoveryRoots.NormalizeAndDeduplicate(roots)))
-        {
-            if (!Directory.Exists(folder))
-            {
-                continue;
-            }
-
-            foreach (var item in EnumerateDirectory(folder, isExplicitRoot: true))
-            {
-                yield return item;
-            }
-        }
-    }
-
-    public IEnumerable<SearchResult> EnumerateDirectory(string root, bool isExplicitRoot)
-        => EnumerateDirectory(root, indexRoot: root, isExplicitRoot: isExplicitRoot);
-
-    private static IEnumerable<SearchResult> EnumerateDirectory(string root, string indexRoot, bool isExplicitRoot)
+    /// <summary>
+    /// Returns a folder and everything indexable below it.
+    /// </summary>
+    /// <param name="isExplicitRoot">Set for folders chosen for indexing, which are included even when hidden.</param>
+    public IEnumerable<SearchResult> EnumerateDirectory(string directory, IndexPathPolicy policy, bool isExplicitRoot = false)
     {
         var pending = new Stack<(string Path, bool IsExplicitRoot)>();
-        pending.Push((root, isExplicitRoot));
+        pending.Push((directory, isExplicitRoot));
 
         while (pending.Count > 0)
         {
-            var (dir, explicitRoot) = pending.Pop();
-            SearchResult? directoryItem;
-            try
+            var (current, isRoot) = pending.Pop();
+            if (!isRoot && IsHiddenOrInaccessible(current))
             {
-                var dirInfo = new DirectoryInfo(dir);
-                if (!explicitRoot && (dirInfo.Attributes.HasFlag(FileAttributes.Hidden) || dirInfo.Attributes.HasFlag(FileAttributes.System)))
-                {
-                    continue;
-                }
-
-                directoryItem = IndexedItemFactory.Create(dir);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-            catch (IOException ex)
-            {
-                Log.Debug(ex, "Skipped inaccessible directory {Dir}", dir);
-                continue;
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Failed to read directory info for {Dir}", dir);
                 continue;
             }
 
+            var directoryItem = IndexedItemFactory.Create(current);
             if (directoryItem != null)
             {
                 yield return directoryItem;
             }
 
-            foreach (var file in SafeEnumerate(dir, FileSystemEnumeration.EnumerateFiles, "files"))
+            foreach (var file in SafeEnumerate(current, path => Directory.EnumerateFiles(path, "*", EnumerationOptions), "files"))
             {
                 var item = IndexedItemFactory.Create(file);
                 if (item != null)
@@ -82,15 +61,26 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
                 }
             }
 
-            foreach (var subDirectory in SafeEnumerate(dir, FileSystemEnumeration.EnumerateDirectories, "subdirectories"))
+            foreach (var subdirectory in SafeEnumerate(current, path => Directory.EnumerateDirectories(path, "*", EnumerationOptions), "subdirectories"))
             {
-                if (FileSystemEnumeration.ShouldSkipDescendantDirectory(subDirectory, indexRoot))
+                if (!policy.IsExcludedByName(subdirectory))
                 {
-                    continue;
+                    pending.Push((subdirectory, false));
                 }
-
-                pending.Push((subDirectory, false));
             }
+        }
+    }
+
+    private static bool IsHiddenOrInaccessible(string directory)
+    {
+        try
+        {
+            return (File.GetAttributes(directory) & (FileAttributes.Hidden | FileAttributes.System)) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Debug(ex, "Skipped inaccessible directory {Directory}", directory);
+            return true;
         }
     }
 
@@ -103,19 +93,14 @@ public sealed class FileIndexer(ISettingsStore? settingsStore = null)
         {
             return enumerate(directory).ToArray();
         }
-        catch (UnauthorizedAccessException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Debug(ex, "Skipped unauthorized {Description} in {Dir}", description, directory);
-            return [];
-        }
-        catch (IOException ex)
-        {
-            Log.Debug(ex, "Skipped inaccessible {Description} in {Dir}", description, directory);
+            Log.Debug(ex, "Skipped inaccessible {Description} in {Directory}", description, directory);
             return [];
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Failed to enumerate {Description} in {Dir}", description, directory);
+            Log.Warning(ex, "Failed to enumerate {Description} in {Directory}", description, directory);
             return [];
         }
     }

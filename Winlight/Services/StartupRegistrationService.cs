@@ -30,7 +30,8 @@ public sealed class RegistryStartupRegistrationService : IStartupRegistrationSer
                 var exePath = Process.GetCurrentProcess().MainModule?.FileName;
                 if (!string.IsNullOrEmpty(exePath) && exePath.EndsWith("Winlight.exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    key.SetValue(AppName, exePath);
+                    // Windows treats this as a command line, so a path with spaces has to be quoted.
+                    key.SetValue(AppName, $"\"{exePath}\"");
                 }
                 else
                 {

@@ -47,10 +47,12 @@ public sealed class ActionExecutor : ISearchResultActionService
             return;
         }
 
+        // Store apps have no file to select, so show the Applications folder instead.
+        var isStoreApp = result.Path.StartsWith(IndexedItemFactory.StoreAppPathPrefix, StringComparison.OrdinalIgnoreCase);
         var processStartInfo = new ProcessStartInfo
         {
             FileName = "explorer.exe",
-            Arguments = $"/select,\"{result.Path}\"",
+            Arguments = isStoreApp ? "shell:AppsFolder" : $"/select,\"{result.Path}\"",
             UseShellExecute = true
         };
 

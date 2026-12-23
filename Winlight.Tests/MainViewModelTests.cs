@@ -123,6 +123,50 @@ public sealed class MainViewModelTests
         Assert.Equal(1, indexingCoordinator.StopCount);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_UsageCannotBeRecordedYet_LaunchesImmediately()
+    {
+        var pendingWrite = new TaskCompletionSource();
+        var searchIndex = new ScriptedSearchIndex { IncrementResult = pendingWrite.Task };
+        var actions = new RecordingActionService();
+        var viewModel = TestFactory.CreateViewModel(
+            new InMemorySettingsStore(new WinlightSettings()), new RecordingIndexingCoordinator(), searchIndex, actions);
+
+        var execution = viewModel.ExecuteAsync(TestFactory.Result("app", "App", "App"), revealInExplorer: false);
+
+        Assert.Equal(["app"], actions.ExecutedIds);
+        Assert.False(execution.IsCompleted);
+        pendingWrite.SetException(new InvalidOperationException("index unavailable"));
+        await execution;
+    }
+
+    [Fact]
+    public async Task ToggleIndexAllDrives_WhileIndexing_SavesAndRestartsIndexing()
+    {
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings { EnableBackgroundIndexing = true });
+        var indexingCoordinator = new RecordingIndexingCoordinator();
+        var viewModel = TestFactory.CreateViewModel(settingsStore, indexingCoordinator);
+
+        viewModel.ToggleIndexAllDrivesCommand.Execute(null);
+
+        Assert.True(settingsStore.SavedSettings?.IndexAllDrives);
+        Assert.Equal(1, indexingCoordinator.StopCount);
+        Assert.True(await WaitUntilAsync(() => indexingCoordinator.StartCount == 1));
+    }
+
+    [Fact]
+    public void ActiveHotkey_FallbackInUse_IsShownWithoutReplacingTheSavedChoice()
+    {
+        var settingsStore = new InMemorySettingsStore(new WinlightSettings { LauncherHotkey = "Alt+Q" });
+        var viewModel = TestFactory.CreateViewModel(settingsStore, new RecordingIndexingCoordinator());
+
+        viewModel.ActiveHotkey = "Ctrl+Space";
+
+        Assert.Equal("Hotkey: Ctrl + Space", viewModel.LauncherHotkeyDisplayName);
+        Assert.Equal("Alt+Q", viewModel.LauncherHotkey);
+        Assert.Null(settingsStore.SavedSettings);
+    }
+
     private static async Task<bool> WaitUntilAsync(Func<bool> predicate)
     {
         var deadline = DateTime.UtcNow.AddSeconds(2);

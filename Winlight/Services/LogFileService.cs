@@ -14,7 +14,7 @@ public interface ILogFileService
 
 public sealed class LogFileService : ILogFileService
 {
-    public string LogFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Winlight", "Logs");
+    public string LogFolder { get; } = Path.Combine(AppDataPaths.RoamingFolder, "Logs");
 
     public void OpenLogsFolder()
     {

@@ -1,137 +1,138 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
-using Winlight.Models;
 
 namespace Winlight.Services;
 
 internal static class IndexSchema
 {
+    /// <summary>
+    /// Version 2 gives Items an explicit integer key. The full-text table refers to rows by that key, and
+    /// SQLite may renumber implicit rowids during VACUUM, which would silently detach the two tables.
+    /// </summary>
+    internal const int CurrentVersion = 2;
+
+    private const string ItemsTableDefinition = """
+        (
+            ItemKey INTEGER PRIMARY KEY,
+            Id TEXT NOT NULL UNIQUE,
+            Title TEXT NOT NULL,
+            Subtitle TEXT,
+            Path TEXT NOT NULL,
+            TypeHint TEXT NOT NULL,
+            Extension TEXT,
+            ParentPath TEXT,
+            NormalizedTitle TEXT,
+            NormalizedPath TEXT,
+            Acronym TEXT,
+            LastModified INTEGER,
+            LastLaunched INTEGER,
+            UsageCount INTEGER DEFAULT 0
+        )
+        """;
+
     public static void Initialize(SqliteConnection connection)
     {
         connection.Execute("PRAGMA journal_mode = 'wal';");
-        connection.Execute("PRAGMA busy_timeout = 30000;");
 
-        connection.Execute("""
-                                       CREATE TABLE IF NOT EXISTS Items (
-                                           Id TEXT PRIMARY KEY,
-                                           Title TEXT NOT NULL,
-                                           Subtitle TEXT,
-                                           Path TEXT NOT NULL,
-                                           TypeHint TEXT NOT NULL,
-                                           Extension TEXT,
-                                           ParentPath TEXT,
-                                           NormalizedTitle TEXT,
-                                           NormalizedPath TEXT,
-                                           Acronym TEXT,
-                                           LastModified INTEGER,
-                                           LastLaunched INTEGER,
-                                           UsageCount INTEGER DEFAULT 0,
-                                           LastSeenScanId TEXT
-                                       );
-
-                           """);
-
-        EnsureColumn(connection, "Extension", "TEXT");
-        EnsureColumn(connection, "ParentPath", "TEXT");
-        EnsureColumn(connection, "NormalizedTitle", "TEXT");
-        EnsureColumn(connection, "NormalizedPath", "TEXT");
-        EnsureColumn(connection, "Acronym", "TEXT");
-        EnsureColumn(connection, "LastModified", "INTEGER");
-        EnsureColumn(connection, "LastLaunched", "INTEGER");
-        EnsureColumn(connection, "UsageCount", "INTEGER DEFAULT 0");
-        EnsureColumn(connection, "LastSeenScanId", "TEXT");
-
-        connection.Execute("CREATE INDEX IF NOT EXISTS IX_Items_NormalizedTitle ON Items(NormalizedTitle);");
-        connection.Execute("CREATE INDEX IF NOT EXISTS IX_Items_Acronym ON Items(Acronym);");
-        connection.Execute("CREATE INDEX IF NOT EXISTS IX_Items_Type_NormalizedTitle ON Items(TypeHint, NormalizedTitle);");
-        connection.Execute("CREATE INDEX IF NOT EXISTS IX_Items_LastSeenScanId ON Items(LastSeenScanId);");
-        connection.Execute("CREATE INDEX IF NOT EXISTS IX_Items_LastModified ON Items(LastModified);");
-
-        EnsureSearchMetadata(connection);
-        EnsureFtsTable(connection);
-    }
-
-    private static void EnsureColumn(SqliteConnection connection, string columnName, string columnType)
-    {
-        var columns = connection.Query<string>("SELECT name FROM pragma_table_info('Items');").ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!columns.Contains(columnName))
+        if (connection.ExecuteScalar<long>("PRAGMA user_version;") >= CurrentVersion)
         {
-            connection.Execute($"ALTER TABLE Items ADD COLUMN {columnName} {columnType};");
-        }
-    }
-
-    private static void EnsureSearchMetadata(SqliteConnection connection)
-    {
-        var rows = connection.Query<SearchResult>("""
-                                                              SELECT Id, Title, Path
-                                                              FROM Items
-                                                              WHERE NormalizedTitle IS NULL
-                                                                 OR NormalizedTitle = ''
-                                                                 OR NormalizedPath IS NULL
-                                                                 OR NormalizedPath = ''
-                                                                 OR Acronym IS NULL;
-                                                  """);
-
-        foreach (var row in rows)
-        {
-            connection.Execute("""
-                                               UPDATE Items
-                                               SET NormalizedTitle = @NormalizedTitle,
-                                                   NormalizedPath = @NormalizedPath,
-                                                   Acronym = @Acronym
-                                               WHERE Id = @Id;
-                               """, new
-            {
-                row.Id,
-                NormalizedTitle = SearchText.Normalize(row.Title),
-                NormalizedPath = SearchText.Normalize(row.Path),
-                Acronym = SearchText.BuildAcronym(row.Title)
-            });
-        }
-    }
-
-    private static void EnsureFtsTable(SqliteConnection connection)
-    {
-        connection.Execute("DROP TRIGGER IF EXISTS Items_ai;");
-        connection.Execute("DROP TRIGGER IF EXISTS Items_ad;");
-        connection.Execute("DROP TRIGGER IF EXISTS Items_au;");
-
-        var columns = connection.Query<string>("SELECT name FROM pragma_table_info('ItemsSearch');").ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var shouldRebuild = columns.Count == 0 || !columns.Contains("Path");
-        if (!columns.Contains("Path"))
-        {
-            connection.Execute("DROP TABLE IF EXISTS ItemsSearch;");
+            return;
         }
 
-        connection.Execute("""
-                                       CREATE VIRTUAL TABLE IF NOT EXISTS ItemsSearch USING fts5(
-                                           Title,
-                                           Subtitle,
-                                           Path,
-                                           content='Items',
-                                           content_rowid='rowid'
-                                       );
-                           """);
+        using var transaction = connection.BeginTransaction();
+        var hasLegacyItems = connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Items';",
+            transaction: transaction) > 0;
 
-        connection.Execute("""
-                                       CREATE TRIGGER IF NOT EXISTS Items_ai AFTER INSERT ON Items BEGIN
-                                           INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
-                                       END;
-
-                                       CREATE TRIGGER IF NOT EXISTS Items_ad AFTER DELETE ON Items BEGIN
-                                           INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
-                                       END;
-
-                                       CREATE TRIGGER IF NOT EXISTS Items_au AFTER UPDATE ON Items BEGIN
-                                           INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Subtitle, Path) VALUES ('delete', old.rowid, old.Title, old.Subtitle, old.Path);
-                                           INSERT INTO ItemsSearch(rowid, Title, Subtitle, Path) VALUES (new.rowid, new.Title, new.Subtitle, new.Path);
-                                       END;
-
-                           """);
-
-        if (shouldRebuild)
+        if (hasLegacyItems)
         {
-            connection.Execute("INSERT INTO ItemsSearch(ItemsSearch) VALUES('rebuild');");
+            MigrateLegacyItems(connection, transaction);
+        }
+        else
+        {
+            connection.Execute($"CREATE TABLE Items {ItemsTableDefinition};", transaction: transaction);
+        }
+
+        CreateIndexes(connection, transaction);
+        CreateFullTextIndex(connection, transaction, rebuild: hasLegacyItems);
+        connection.Execute($"PRAGMA user_version = {CurrentVersion};", transaction: transaction);
+        transaction.Commit();
+    }
+
+    private static void MigrateLegacyItems(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        connection.CreateFunction("winlight_normalize", (string? value) => SearchText.Normalize(value ?? string.Empty), isDeterministic: true);
+        connection.CreateFunction("winlight_acronym", (string? value) => SearchText.BuildAcronym(value ?? string.Empty), isDeterministic: true);
+
+        foreach (var trigger in new[] { "Items_ai", "Items_ad", "Items_au" })
+        {
+            connection.Execute($"DROP TRIGGER IF EXISTS {trigger};", transaction: transaction);
+        }
+
+        connection.Execute("DROP TABLE IF EXISTS ItemsSearch;", transaction: transaction);
+
+        var columns = connection
+            .Query<string>("SELECT name FROM pragma_table_info('Items');", transaction: transaction)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string Column(string name) => columns.Contains(name) ? name : "NULL";
+
+        connection.Execute($"CREATE TABLE ItemsMigrated {ItemsTableDefinition};", transaction: transaction);
+        connection.Execute($"""
+            INSERT INTO ItemsMigrated (
+                Id, Title, Subtitle, Path, TypeHint, Extension, ParentPath,
+                NormalizedTitle, NormalizedPath, Acronym, LastModified, LastLaunched, UsageCount)
+            SELECT
+                Id, Title, {Column("Subtitle")}, Path, TypeHint, {Column("Extension")}, {Column("ParentPath")},
+                COALESCE(NULLIF({Column("NormalizedTitle")}, ''), winlight_normalize(Title)),
+                COALESCE(NULLIF({Column("NormalizedPath")}, ''), winlight_normalize(Path)),
+                COALESCE({Column("Acronym")}, winlight_acronym(Title)),
+                {Column("LastModified")}, {Column("LastLaunched")}, COALESCE({Column("UsageCount")}, 0)
+            FROM Items
+            WHERE Id IS NOT NULL;
+            """, transaction: transaction, commandTimeout: 0);
+        connection.Execute("DROP TABLE Items;", transaction: transaction, commandTimeout: 0);
+        connection.Execute("ALTER TABLE ItemsMigrated RENAME TO Items;", transaction: transaction);
+    }
+
+    private static void CreateIndexes(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        connection.Execute("""
+            CREATE INDEX IX_Items_NormalizedTitle ON Items(NormalizedTitle);
+            CREATE INDEX IX_Items_Acronym ON Items(Acronym);
+            CREATE INDEX IX_Items_Type_NormalizedTitle ON Items(TypeHint, NormalizedTitle);
+            CREATE INDEX IX_Items_Used ON Items(UsageCount) WHERE UsageCount > 0;
+            """, transaction: transaction, commandTimeout: 0);
+    }
+
+    private static void CreateFullTextIndex(SqliteConnection connection, SqliteTransaction transaction, bool rebuild)
+    {
+        connection.Execute("""
+            CREATE VIRTUAL TABLE ItemsSearch USING fts5(
+                Title,
+                Path,
+                content='Items',
+                content_rowid='ItemKey'
+            );
+
+            CREATE TRIGGER Items_ai AFTER INSERT ON Items BEGIN
+                INSERT INTO ItemsSearch(rowid, Title, Path) VALUES (new.ItemKey, new.Title, new.Path);
+            END;
+
+            CREATE TRIGGER Items_ad AFTER DELETE ON Items BEGIN
+                INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Path) VALUES ('delete', old.ItemKey, old.Title, old.Path);
+            END;
+
+            CREATE TRIGGER Items_au AFTER UPDATE ON Items
+            WHEN old.Title IS NOT new.Title OR old.Path IS NOT new.Path
+            BEGIN
+                INSERT INTO ItemsSearch(ItemsSearch, rowid, Title, Path) VALUES ('delete', old.ItemKey, old.Title, old.Path);
+                INSERT INTO ItemsSearch(rowid, Title, Path) VALUES (new.ItemKey, new.Title, new.Path);
+            END;
+            """, transaction: transaction);
+
+        if (rebuild)
+        {
+            connection.Execute("INSERT INTO ItemsSearch(ItemsSearch) VALUES('rebuild');", transaction: transaction, commandTimeout: 0);
         }
     }
 }

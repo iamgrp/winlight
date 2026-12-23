@@ -29,5 +29,10 @@ jobs:
         run: dotnet test Winlight.sln -c Release --no-restore --no-build
 
       - name: Audit packages
-        run: dotnet list Winlight.sln package --vulnerable --include-transitive
+        shell: pwsh
+        run: |
+          # The command exits with 0 even when it finds vulnerable packages.
+          $report = dotnet list Winlight.sln package --vulnerable --include-transitive | Out-String
+          Write-Host $report
+          if ($LASTEXITCODE -ne 0 -or $report -match 'has the following vulnerable packages') { exit 1 }
 

@@ -24,8 +24,6 @@ public sealed class SearchResult
 
     public long LastModified { get; init; }
 
-    public string? LastSeenScanId { get; init; }
-
     public long LastLaunched { get; init; }
 
     public int UsageCount { get; init; }

@@ -13,10 +13,8 @@ public static class DiscoveryRoots
 
     public static IReadOnlyList<string> GetConfiguredRoots(WinlightSettings settings)
     {
-        var roots = GetFixedDriveRoots().ToList();
-        return OrderRootsForIndexing(roots.Count == 0
-            ? GetDefaultRoots()
-            : NormalizeAndDeduplicate(roots));
+        var drives = settings.IndexAllDrives ? NormalizeAndDeduplicate(GetFixedDriveRoots()) : [];
+        return OrderRootsForIndexing(drives.Count > 0 ? drives : GetDefaultRoots());
     }
 
     public static IReadOnlyList<string> OrderRootsForIndexing(IEnumerable<string> roots)
@@ -25,25 +23,14 @@ public static class DiscoveryRoots
             .ThenBy(root => root, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    public static bool IsUnderRoot(string path, string root)
-    {
-        var normalizedPath = NormalizeRoot(path);
-        var normalizedRoot = NormalizeRoot(root);
-
-        if (string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var rootWithSeparator = normalizedRoot.EndsWith(Path.DirectorySeparatorChar)
-            ? normalizedRoot
-            : normalizedRoot + Path.DirectorySeparatorChar;
-
-        return normalizedPath.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase);
-    }
-
-    public static bool IsUnderAnyRoot(string path, IEnumerable<string> roots)
-        => roots.Any(root => IsUnderRoot(path, root));
+    /// <summary>
+    /// True when a path is the root or below it. Both must already be full paths; the root comes from <see cref="NormalizeRoot"/>.
+    /// </summary>
+    internal static bool IsUnderNormalizedRoot(string path, string normalizedRoot)
+        => path.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
+            && (path.Length == normalizedRoot.Length
+                || Path.EndsInDirectorySeparator(normalizedRoot)
+                || path[normalizedRoot.Length] is '\\' or '/');
 
     public static IEnumerable<string> GetFixedDriveRoots()
     {
@@ -88,7 +75,7 @@ public static class DiscoveryRoots
         var deduplicated = new List<string>();
         foreach (var root in normalized)
         {
-            if (!deduplicated.Any(existing => IsSameOrNested(root, existing)))
+            if (!deduplicated.Any(existing => IsUnderNormalizedRoot(root, existing)))
             {
                 deduplicated.Add(root);
             }
@@ -107,24 +94,10 @@ public static class DiscoveryRoots
             : fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
-    private static bool IsSystemDriveRoot(string root)
+    internal static bool IsSystemDriveRoot(string root)
     {
         var systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
         return string.Equals(NormalizeRoot(root), NormalizeRoot(systemDrive), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsSameOrNested(string path, string possibleParent)
-    {
-        if (string.Equals(path, possibleParent, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var parentWithSeparator = possibleParent.EndsWith(Path.DirectorySeparatorChar)
-            ? possibleParent
-            : possibleParent + Path.DirectorySeparatorChar;
-
-        return path.StartsWith(parentWithSeparator, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AddKnownUserFolders(List<string> roots)

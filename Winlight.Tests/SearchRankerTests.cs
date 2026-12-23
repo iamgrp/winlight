@@ -52,6 +52,14 @@ public sealed class SearchRankerTests
         Assert.Equal(0, score);
     }
 
+    [Fact]
+    public void Score_OftenUsedItemThatDoesNotMatch_ReturnsZero()
+    {
+        var result = CreateResult("notes", "Release Notes", usageCount: 50);
+
+        Assert.Equal(0, Score(result, "xyz"));
+    }
+
     private static int Score(SearchResult result, string query)
     {
         var normalizedQuery = SearchText.Normalize(query);

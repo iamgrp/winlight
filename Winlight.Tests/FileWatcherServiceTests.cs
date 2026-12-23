@@ -83,4 +83,97 @@ public sealed class FileWatcherServiceTests
         var removed = await TestFactory.WaitForSearchAsync(index, "watcher-child-alpha", result => result.Path == child, expected: false);
         Assert.True(removed);
     }
+
+    [Fact]
+    public async Task DatabaseInsideWatchedFolder_DoesNotTriggerItself()
+    {
+        var root = TestFactory.CreateTempDirectory();
+        using var index = new IndexManager(Path.Combine(root, "index.db"));
+        index.Initialize();
+        using var watcher = new FileWatcherService(index, [root], new FileIndexer());
+        await File.WriteAllTextAsync(Path.Combine(root, "trigger-alpha.txt"), "a");
+        Assert.True(await TestFactory.WaitForSearchAsync(index, "trigger-alpha", _ => true));
+        await Task.Delay(1_500);
+        var settled = watcher.ProcessedBatchCount;
+
+        await Task.Delay(3_000);
+
+        Assert.Equal(settled, watcher.ProcessedBatchCount);
+        Assert.Empty(await index.SearchAsync("index db"));
+    }
+
+    [Fact]
+    public async Task RenamedFile_DoesNotReindexItsFolder()
+    {
+        var index = TestFactory.CreateIndex();
+        var folder = Path.Combine(TestFactory.CreateTempDirectory(), "folder");
+        Directory.CreateDirectory(folder);
+        for (var i = 0; i < 20; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, $"neighbor{i}.txt"), string.Empty);
+        }
+
+        var path = Path.Combine(folder, "before-alpha.txt");
+        await File.WriteAllTextAsync(path, string.Empty);
+        await Task.Delay(500);
+        using var watcher = new FileWatcherService(index, [Path.GetDirectoryName(folder)!], new FileIndexer());
+
+        File.Move(path, Path.Combine(folder, "after-alpha.txt"));
+
+        Assert.True(await TestFactory.WaitForSearchAsync(index, "after-alpha", _ => true));
+        await Task.Delay(1_500);
+        Assert.Empty(await index.SearchAsync("neighbor"));
+    }
+
+    [Fact]
+    public async Task ExcludedFolders_AreIgnored()
+    {
+        var index = TestFactory.CreateIndex();
+        var root = TestFactory.CreateTempDirectory();
+        var modules = Directory.CreateDirectory(Path.Combine(root, "node_modules", "package")).FullName;
+        var hidden = Directory.CreateDirectory(Path.Combine(root, "hidden"));
+        hidden.Attributes |= FileAttributes.Hidden;
+        using var watcher = new FileWatcherService(index, [root], new FileIndexer());
+
+        await File.WriteAllTextAsync(Path.Combine(modules, "excluded-one.js"), string.Empty);
+        await File.WriteAllTextAsync(Path.Combine(hidden.FullName, "excluded-two.txt"), string.Empty);
+        await File.WriteAllTextAsync(Path.Combine(root, "included.txt"), string.Empty);
+
+        Assert.True(await TestFactory.WaitForSearchAsync(index, "included", _ => true));
+        await Task.Delay(1_500);
+        Assert.Empty(await index.SearchAsync("excluded"));
+    }
+
+    [Fact]
+    public async Task FolderMovedIntoRoot_IndexesItsContents()
+    {
+        var index = TestFactory.CreateIndex();
+        var root = TestFactory.CreateTempDirectory();
+        var source = Path.Combine(TestFactory.CreateTempDirectory(), "moved");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "inside-alpha.txt"), string.Empty);
+        using var watcher = new FileWatcherService(index, [root], new FileIndexer());
+
+        Directory.Move(source, Path.Combine(root, "moved"));
+
+        Assert.True(await TestFactory.WaitForSearchAsync(index, "inside-alpha", _ => true));
+    }
+
+    [Fact]
+    public async Task FileReplacedBySaving_KeepsUsageHistory()
+    {
+        var index = TestFactory.CreateIndex();
+        var root = TestFactory.CreateTempDirectory();
+        var path = Path.Combine(root, "document-alpha.txt");
+        await File.WriteAllTextAsync(path, "one");
+        await index.InsertOrUpdateAsync([IndexedItemFactory.Create(path)!]);
+        await index.IncrementUsageCountAsync(path);
+        using var watcher = new FileWatcherService(index, [root], new FileIndexer());
+
+        File.Delete(path);
+        await File.WriteAllTextAsync(path, "two");
+
+        Assert.True(await TestFactory.WaitUntilAsync(() => watcher.ProcessedBatchCount > 0));
+        Assert.Equal(1, Assert.Single(await index.SearchAsync("document-alpha")).UsageCount);
+    }
 }

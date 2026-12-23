@@ -22,6 +22,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly WinlightSettings _settings;
     private bool _runAtStartup;
     private bool _enableBackgroundIndexing;
+    private bool _indexAllDrives;
+    private string? _activeHotkey;
     private int _searchVersion;
 
     public MainViewModel(
@@ -41,9 +43,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings = _settingsStore.Load();
         _runAtStartup = _settings.RunAtStartup;
         _enableBackgroundIndexing = _settings.EnableBackgroundIndexing;
+        _indexAllDrives = _settings.IndexAllDrives;
+        _activeHotkey = LauncherHotkey;
 
         ToggleStartupCommand = new RelayCommand(() => RunAtStartup = !RunAtStartup);
         ToggleIndexingCommand = new RelayCommand(() => EnableBackgroundIndexing = !EnableBackgroundIndexing);
+        ToggleIndexAllDrivesCommand = new RelayCommand(() => IndexAllDrives = !IndexAllDrives);
         RebuildIndexCommand = new AsyncRelayCommand(() => _indexingCoordinator.RebuildIndexAsync(isAutomatic: false, CancellationToken.None));
         OpenLogsCommand = new RelayCommand(logFileService.OpenLogsFolder);
         ClearLogsCommand = new RelayCommand(logFileService.ClearLogs);
@@ -98,17 +103,64 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool IndexAllDrives
+    {
+        get => _indexAllDrives;
+        private set
+        {
+            if (_indexAllDrives == value)
+            {
+                return;
+            }
+
+            _indexAllDrives = value;
+            _settings.IndexAllDrives = value;
+            _settingsStore.Save(_settings);
+            if (_enableBackgroundIndexing)
+            {
+                // Restarting scans the new locations and removes items outside them.
+                _indexingCoordinator.StopAutomaticIndexing();
+                _ = Task.Run(_indexingCoordinator.StartAutomaticIndexingAsync);
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
     public bool ShouldShowFirstRun => !_settings.HasCompletedFirstRun;
 
     public string LauncherHotkey => HotkeyGesture.Normalize(_settings.LauncherHotkey).Gesture;
 
-    public string LauncherHotkeyDisplayName => "Hotkey: " + HotkeyGesture.Normalize(_settings.LauncherHotkey).DisplayName;
+    /// <summary>
+    /// The hotkey that works right now, which differs from the saved one while another app holds that. Null if none does.
+    /// </summary>
+    public string? ActiveHotkey
+    {
+        get => _activeHotkey;
+        set
+        {
+            if (string.Equals(_activeHotkey, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _activeHotkey = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(LauncherHotkeyDisplayName));
+        }
+    }
+
+    public string LauncherHotkeyDisplayName => "Hotkey: " + (_activeHotkey == null
+        ? "unavailable"
+        : HotkeyGesture.Normalize(_activeHotkey).DisplayName);
 
     public static IReadOnlyList<HotkeyOption> SupportedHotkeys => HotkeyGesture.SupportedOptions;
 
     public ICommand ToggleStartupCommand { get; }
 
     public ICommand ToggleIndexingCommand { get; }
+
+    public ICommand ToggleIndexAllDrivesCommand { get; }
 
     public ICommand RebuildIndexCommand { get; }
 
@@ -120,15 +172,33 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void Initialize()
     {
-        _indexingCoordinator.InitializeSchema();
-        if (_enableBackgroundIndexing)
+        if (_runAtStartup)
         {
-            _ = Task.Run(_indexingCoordinator.StartAutomaticIndexingAsync);
+            // Refreshes the entry in case the app has moved since it was written.
+            _startupRegistrationService.SetRunAtStartup(true);
         }
-        else
+
+        // Opening or upgrading a large index can take a while, so keep it off the UI thread.
+        var startIndexing = _enableBackgroundIndexing;
+        _ = Task.Run(async () =>
         {
-            Log.Information("Background indexing is disabled; existing index remains searchable");
-        }
+            try
+            {
+                _indexingCoordinator.InitializeSchema();
+                if (startIndexing)
+                {
+                    await _indexingCoordinator.StartAutomaticIndexingAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    Log.Information("Background indexing is disabled; existing index remains searchable");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to open the search index");
+            }
+        });
     }
 
     public void CompleteFirstRun(bool enableBackgroundIndexing)
@@ -148,6 +218,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public void SaveLauncherHotkey(string gesture)
     {
         var option = HotkeyGesture.Normalize(gesture);
+        ActiveHotkey = option.Gesture;
         if (string.Equals(_settings.LauncherHotkey, option.Gesture, StringComparison.Ordinal))
         {
             return;
@@ -156,7 +227,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings.LauncherHotkey = option.Gesture;
         _settingsStore.Save(_settings);
         OnPropertyChanged(nameof(LauncherHotkey));
-        OnPropertyChanged(nameof(LauncherHotkeyDisplayName));
     }
 
     public async Task<bool> SearchAsync(string query, string filter, CancellationToken cancellationToken = default)
@@ -196,7 +266,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Search failed for query: {Query}", query);
+            Log.Error(ex, "Search failed");
+            Results.Clear();
             return true;
         }
     }
@@ -206,9 +277,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void InvalidateSearch() => Interlocked.Increment(ref _searchVersion);
 
+    /// <summary>
+    /// Opens the result immediately, then records the use. Recording may have to wait for an index write,
+    /// and neither that wait nor a failure may hold up or prevent the launch.
+    /// </summary>
     public async Task ExecuteAsync(SearchResult result, bool revealInExplorer)
     {
-        await _searchIndex.IncrementUsageCountAsync(result.Id);
         if (revealInExplorer)
         {
             _actionService.RevealInExplorer(result);
@@ -216,6 +290,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         else
         {
             _actionService.Execute(result);
+        }
+
+        try
+        {
+            await _searchIndex.IncrementUsageCountAsync(result.Id);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to record usage");
         }
     }
 

@@ -5,11 +5,10 @@ Winlight is a lightweight Windows launcher and local search overlay inspired by 
 ## Features
 
 - Global `Alt+Space` launcher window.
-- Local app indexing from Start Menu shortcuts.
-- Local file and folder indexing for common user folders.
+- Local app indexing from Start Menu shortcuts and Microsoft Store apps.
+- Local file and folder indexing for common user folders, or for all fixed drives if you turn that on.
 - File classification for common images, videos, audio, documents, archives, executables, code files, and unknown files.
 - Result filters for apps, files and folders, images, and videos.
-- Configurable indexed folders from the tray settings menu.
 - Configurable launcher hotkey from preset global shortcuts.
 - Ranking based on exact matches, prefixes, acronyms, recency, and usage.
 - Tray menu controls for startup, indexing, index rebuilds, and logs.
@@ -24,13 +23,18 @@ The app stores local data in these locations:
 - Settings: `%APPDATA%\Winlight\config.json`
 - Logs: `%APPDATA%\Winlight\Logs`
 
-On first launch, Winlight asks whether to start local indexing. If enabled, file indexing uses common user folders by default: Desktop, Documents, Downloads, Pictures, Videos, and Music. Indexed folders can be changed from the tray settings menu. Run at startup is opt-in.
+On first launch, Winlight asks whether to start local indexing. If enabled, file indexing uses common user folders by default: Desktop, Documents, Downloads, Pictures, Videos, and Music. To index every fixed drive instead, turn on `Index all drives` in the tray settings menu. Hidden and system folders, `AppData`, `node_modules` and version control folders are never indexed. Run at startup is opt-in.
 
 Published builds include `Remove-WinlightUserData.ps1` for users who want a full reset. The script removes the Winlight startup entry, closes Winlight if it is running, and deletes `%LOCALAPPDATA%\Winlight` plus `%APPDATA%\Winlight`. It does not delete files that were indexed.
 
 ## Requirements
 
-- Windows 10 version 1809 or later.
+To run a release:
+
+- Windows 10 version 1809 or later. Releases include .NET and the Windows App Runtime.
+
+To build from source:
+
 - .NET SDK `10.0.201` or later in the .NET 10 line.
 - Visual Studio with .NET 10 support or the .NET CLI on Windows.
 
@@ -49,7 +53,7 @@ dotnet test Winlight.sln -c Release --no-restore --no-build
 To publish an x64 self-contained folder:
 
 ```powershell
-dotnet publish Winlight/Winlight.csproj -c Release -p:Platform=x64 --no-restore
+dotnet publish Winlight/Winlight.csproj -c Release -r win-x64 -p:Platform=x64
 ```
 
 The published app is written to:
