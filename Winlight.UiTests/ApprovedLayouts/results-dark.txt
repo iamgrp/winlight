@@ -1,0 +1,43 @@
+Grid at 0,0 size 680x181
+  ContentControl at 0,0 size 680x181
+    Grid RootGrid at 0,0 size 680x181
+      Grid Panel at 0,0 size 680x181
+        SystemBackdropElement PanelBlur at 0,0 size 680x181 backdrop LauncherBackdrop corners 22,22,22,22
+        Border PanelSurface at 0,0 size 680x181 background #80202020 border #33FFFFFF border-width 1,1,1,1 corners 22,22,22,22
+      Grid SearchRow at 0,0 size 478x60 padding 18,0,8,0 spacing 14
+        FontIcon opacity 0.92 glyph U+E721 font-size 20 color #FFFFFFFF
+        Grid SearchArea at 52,0 size 418x60
+          TextBox SearchInput placeholder "Winlight Search" font-size 20 color #FFFFFFFF
+          TextBlock TypedTextMeasure opacity 0 font-size 20 color #FFFFFFFF
+          Border Suggestion background #26FFFFFF corners 6,6,6,6 padding 8,3,10,4
+            TextBlock SuggestionText opacity 0.92 font-size 14 color #FFFFFFFF
+      StackPanel FilterPanel at 478,13 size 142x34 spacing 2
+        Grid at 478,13 size 34x34
+          ToggleButton FilterApps at 478,13 size 34x34 glyph U+E71D font-size 15 corners 17,17,17,17
+        Grid at 514,13 size 34x34
+          ToggleButton FilterFilesAndFolders at 514,13 size 34x34 glyph U+E8B7 font-size 15 corners 17,17,17,17
+        Grid at 550,13 size 34x34
+          ToggleButton FilterImages at 550,13 size 34x34 glyph U+EB9F font-size 15 corners 17,17,17,17
+        Grid at 586,13 size 34x34
+          ToggleButton FilterVideos at 586,13 size 34x34 glyph U+E714 font-size 15 corners 17,17,17,17
+      Grid SelectedIconSlot at 634,0 size 28x60 margin 14,0,18,0
+        Image SelectedIcon at 634,16 size 28x28
+      Grid ResultsContainer at 0,60 size 680x121
+        Border at 18,60 size 644x1 margin 18,0,18,0 background #33FFFFFF
+        ListView ResultsList at 0,69 size 680x112 margin 0,9,0,0
+          ListViewItem at 8,69 size 664x52 selected True corners 10,10,10,10 selected-background #20FFFFFF selected-hover-background #29FFFFFF hover-background #14FFFFFF padding 12,0,12,0
+            Grid spacing 14
+              Image Icon at 20,81 size 30x30
+              StackPanel
+                TextBlock font-size 15 color #FFFFFFFF
+                TextBlock opacity 0.92 font-size 12 color #FFFFFFFF
+              StackPanel Hint spacing 8
+                TextBlock opacity 0.92 font-size 12 color #FFFFFFFF
+                Border background #26FFFFFF corners 4,4,4,4 padding 6,1,6,2
+                  TextBlock font-size 12 color #FFFFFFFF
+          ListViewItem at 8,121 size 664x52 corners 10,10,10,10 selected-background #20FFFFFF selected-hover-background #29FFFFFF hover-background #14FFFFFF padding 12,0,12,0
+            Grid spacing 14
+              Image Icon at 20,133 size 30x30
+              StackPanel
+                TextBlock font-size 15 color #FFFFFFFF
+                TextBlock opacity 0.92 font-size 12 color #FFFFFFFF

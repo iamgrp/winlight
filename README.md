@@ -115,6 +115,7 @@ Useful commands:
 ```powershell
 dotnet build Winlight.sln -c Debug
 dotnet test Winlight.sln -c Debug --no-restore
+dotnet test Winlight.UiTests   # opens the app; see CONTRIBUTING.md
 dotnet list Winlight.sln package --vulnerable --include-transitive
 ```
 
