@@ -6,7 +6,9 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:winuiex="using:WinUIEx"
+    xmlns:local="using:Winlight"
     xmlns:models="using:Winlight.Models"
+    xmlns:viewmodels="using:Winlight.ViewModels"
     xmlns:tray="using:H.NotifyIcon"
     Title="Winlight"
     mc:Ignorable="d"
@@ -17,22 +19,26 @@
     IsMinimizable="False">
 
     <winuiex:WindowEx.SystemBackdrop>
-        <winuiex:TransparentTintBackdrop TintColor="Transparent" />
+        <local:LauncherBackdrop />
     </winuiex:WindowEx.SystemBackdrop>
 
-    <Grid x:Name="RootGrid" Background="Transparent" Padding="24">
+    <Grid x:Name="RootGrid" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" CornerRadius="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <tray:TaskbarIcon x:Name="TrayIcon"
-                          ToolTipText="Winlight">
+                          ToolTipText="Winlight"
+                          NoLeftClickDelay="True"
+                          LeftClickCommand="{x:Bind ShowLauncherCommand}">
             <tray:TaskbarIcon.ContextFlyout>
                 <MenuFlyout>
+                    <MenuFlyoutItem Text="Open Winlight" Command="{x:Bind ShowLauncherCommand}" />
+                    <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem Text="Settings">
                         <ToggleMenuFlyoutItem Text="Run at startup" IsChecked="{x:Bind ViewModel.RunAtStartup, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleStartupCommand}" />
-                        <ToggleMenuFlyoutItem Text="Enable Background Indexing" IsChecked="{x:Bind ViewModel.EnableBackgroundIndexing, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexingCommand}" />
+                        <ToggleMenuFlyoutItem Text="Enable background indexing" IsChecked="{x:Bind ViewModel.EnableBackgroundIndexing, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexingCommand}" />
                         <ToggleMenuFlyoutItem Text="Index all drives" IsChecked="{x:Bind ViewModel.IndexAllDrives, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleIndexAllDrivesCommand}" />
                         <MenuFlyoutSubItem Text="{x:Bind ViewModel.LauncherHotkeyDisplayName, Mode=OneWay}">
                             <MenuFlyoutItem Text="Alt + Space" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Alt+Space" />
@@ -43,72 +49,144 @@
                             <MenuFlyoutItem Text="Alt + Q" Command="{x:Bind SelectLauncherHotkeyCommand}" CommandParameter="Alt+Q" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Rebuild Index" Command="{x:Bind ViewModel.RebuildIndexCommand}" />
+                        <MenuFlyoutItem Text="Rebuild index" Command="{x:Bind ViewModel.RebuildIndexCommand}" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Open Logs Folder" Command="{x:Bind ViewModel.OpenLogsCommand}" />
-                    <MenuFlyoutItem Text="Clear Logs" Command="{x:Bind ViewModel.ClearLogsCommand}" />
+                    <MenuFlyoutItem Text="Open logs folder" Command="{x:Bind ViewModel.OpenLogsCommand}" />
+                    <MenuFlyoutItem Text="Clear logs" Command="{x:Bind ViewModel.ClearLogsCommand}" />
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="{x:Bind viewmodels:MainViewModel.AppVersion}" IsEnabled="False" />
                     <MenuFlyoutItem Text="Exit" Command="{x:Bind ViewModel.ExitCommand}" />
                 </MenuFlyout>
             </tray:TaskbarIcon.ContextFlyout>
         </tray:TaskbarIcon>
 
-        <!-- Top Bar with Pill and Buttons -->
-        <Grid Grid.Row="0" Height="{x:Bind TopBarHeight}" Background="Transparent">
+        <!-- Search box -->
+        <Grid x:Name="SearchRow" Grid.Row="0" Padding="18,0" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="28"/>
             </Grid.ColumnDefinitions>
+            <Grid.Resources>
+                <Style x:Key="FilterButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                    <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+                    <Setter Property="FontSize" Value="15" />
+                    <Setter Property="Width" Value="34" />
+                    <Setter Property="Height" Value="34" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="CornerRadius" Value="17" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+            </Grid.Resources>
 
-            <!-- Search Pill -->
-            <Border Grid.Column="0" CornerRadius="{x:Bind SearchPillCornerRadius}" Background="{ThemeResource LauncherSurfaceBrush}" BorderThickness="1" BorderBrush="{ThemeResource LauncherBorderBrush}">
-                <Grid Padding="24,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+            <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE721;" FontSize="20" Opacity="{ThemeResource LauncherSecondaryOpacity}" />
 
-                    <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE71E;" FontSize="{x:Bind SearchIconSize}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"/>
-                    <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Winlight Search" AutomationProperties.Name="Search query" FontSize="{x:Bind SearchTextSize}" FontWeight="Light" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown">
-                        <TextBox.Resources>
-                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
-                        </TextBox.Resources>
-                    </TextBox>
-                </Grid>
-            </Border>
+            <Grid x:Name="SearchArea" Grid.Column="1" SizeChanged="SearchArea_SizeChanged">
+                <TextBox x:Name="SearchInput" AutomationProperties.Name="Search" FontSize="20" MinHeight="0" Padding="0,2" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" PreviewKeyDown="SearchInput_PreviewKeyDown">
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    </TextBox.Resources>
+                </TextBox>
 
-            <!-- Filter Buttons -->
-            <StackPanel x:Name="FilterPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center">
-                <ToggleButton x:Name="FilterApps" Content="&#xE718;" AutomationProperties.Name="Filter apps" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Apps" Tag="Apps" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterFilesAndFolders" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Files and folders" Tag="FilesAndFolders" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterImages" Content="&#xEB9F;" AutomationProperties.Name="Filter images" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Images" Tag="Image" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
-                <ToggleButton x:Name="FilterVideos" Content="&#xE714;" AutomationProperties.Name="Filter videos" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="{x:Bind FilterIconSize}" CornerRadius="{x:Bind FilterCornerRadius}" Width="{x:Bind FilterSize}" Height="{x:Bind FilterSize}" IsChecked="False" Click="FilterButton_Click" ToolTipService.ToolTip="Videos" Tag="Video" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1"/>
+                <!-- Shows what Enter opens, right after the typed text. -->
+                <TextBlock x:Name="TypedTextMeasure" FontSize="20" Opacity="0" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                <Border x:Name="Suggestion" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,3,10,4" CornerRadius="6" Background="{ThemeResource LauncherChipBrush}" IsHitTestVisible="False">
+                    <TextBlock x:Name="SuggestionText" FontSize="14" Opacity="{ThemeResource LauncherSecondaryOpacity}" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
+                </Border>
+            </Grid>
+
+            <StackPanel x:Name="FilterPanel" Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <ToggleButton x:Name="FilterApps" Style="{StaticResource FilterButtonStyle}" Content="&#xE71D;" AutomationProperties.Name="Filter apps" ToolTipService.ToolTip="Apps (Tab)" Tag="Apps" Click="FilterButton_Click" />
+                <ToggleButton x:Name="FilterFilesAndFolders" Style="{StaticResource FilterButtonStyle}" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" ToolTipService.ToolTip="Files and folders (Tab)" Tag="FilesAndFolders" Click="FilterButton_Click" />
+                <ToggleButton x:Name="FilterImages" Style="{StaticResource FilterButtonStyle}" Content="&#xEB9F;" AutomationProperties.Name="Filter images" ToolTipService.ToolTip="Images (Tab)" Tag="Image" Click="FilterButton_Click" />
+                <ToggleButton x:Name="FilterVideos" Style="{StaticResource FilterButtonStyle}" Content="&#xE714;" AutomationProperties.Name="Filter videos" ToolTipService.ToolTip="Videos (Tab)" Tag="Video" Click="FilterButton_Click" />
             </StackPanel>
+
+            <Image x:Name="SelectedIcon" Grid.Column="3" Width="28" Height="28" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
         </Grid>
 
-        <!-- Results Container -->
-        <Border x:Name="ResultsContainer" Grid.Row="1" Margin="0,16,0,0" CornerRadius="16" Background="{ThemeResource LauncherSurfaceBrush}" BorderThickness="1" BorderBrush="{ThemeResource LauncherBorderBrush}" Visibility="Collapsed">
-            <ListView x:Name="ResultsList" AutomationProperties.Name="Search results" Margin="8" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="ResultsList_ItemClick" KeyDown="ResultsList_KeyDown" ShowsScrollingPlaceholders="False">
+        <!-- Results, or a message when there are none -->
+        <Grid x:Name="ResultsContainer" Grid.Row="1" Visibility="Collapsed">
+            <Border Height="1" Margin="18,0" VerticalAlignment="Top" Background="{ThemeResource LauncherBorderBrush}" />
+
+            <TextBlock x:Name="StatusText" Margin="20,0" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Opacity="{ThemeResource LauncherSecondaryOpacity}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+
+            <ListView x:Name="ResultsList" AutomationProperties.Name="Search results" Margin="0,9,0,0" Padding="8,0,8,7" SelectionMode="Single" IsItemClickEnabled="True" IsTabStop="False" ItemClick="ResultsList_ItemClick" SelectionChanged="ResultsList_SelectionChanged" ContainerContentChanging="ResultsList_ContainerContentChanging" ContextRequested="ResultsList_ContextRequested" ShowsScrollingPlaceholders="False">
+                <ListView.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#14FFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#1FFFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#2BFFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#36FFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#26FFFFFF" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0A000000" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#12000000" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1C000000" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#24000000" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#1A000000" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast" />
+                        </ResourceDictionary.ThemeDictionaries>
+                        <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                        <CornerRadius x:Key="ListViewItemCornerRadius">10</CornerRadius>
+                    </ResourceDictionary>
+                </ListView.Resources>
+                <ListView.ContextFlyout>
+                    <MenuFlyout x:Name="ResultMenu">
+                        <MenuFlyoutItem Text="Open" KeyboardAcceleratorTextOverride="Enter" Click="OpenMenuItem_Click" />
+                        <MenuFlyoutItem Text="Show in folder" KeyboardAcceleratorTextOverride="Ctrl+Enter" Click="ShowInFolderMenuItem_Click" />
+                        <MenuFlyoutItem Text="Copy path" KeyboardAcceleratorTextOverride="Ctrl+C" Click="CopyPathMenuItem_Click" />
+                    </MenuFlyout>
+                </ListView.ContextFlyout>
+                <!-- Every keystroke replaces the results, so moving rows around would only flicker. -->
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection />
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="Padding" Value="12,0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="IsTabStop" Value="False" />
+                        <Setter Property="AllowFocusOnInteraction" Value="False" />
+                    </Style>
+                </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="models:SearchResult">
-                        <Grid Padding="12,8">
+                        <Grid ColumnSpacing="14">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="30"/>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="{Binding TypeHint, Converter={StaticResource IconConverter}}" FontSize="24" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <FontIcon x:Name="FallbackIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="{Binding TypeHint, Converter={StaticResource IconConverter}}" FontSize="22" />
+                            <Image x:Name="Icon" Width="30" Height="30" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{x:Bind Subtitle}" FontSize="12" Opacity="0.6" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{x:Bind Title}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{x:Bind Subtitle}" FontSize="12" Opacity="{ThemeResource LauncherSecondaryOpacity}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:MainWindow.VisibleIfNotEmpty(Subtitle)}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="Hint" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+                                <TextBlock Text="Show in folder" FontSize="12" Opacity="{ThemeResource LauncherSecondaryOpacity}" VerticalAlignment="Center" />
+                                <Border Padding="6,1,6,2" CornerRadius="4" Background="{ThemeResource LauncherChipBrush}">
+                                    <TextBlock Text="Ctrl Enter" FontSize="12" />
+                                </Border>
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-        </Border>
+        </Grid>
     </Grid>
 </winuiex:WindowEx>

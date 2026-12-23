@@ -6,6 +6,12 @@ namespace Winlight.Services;
 
 public interface IIndexingCoordinator : IDisposable
 {
+    /// <summary>True while the index is being opened or filled, so items may still be missing from results.</summary>
+    bool IsBusy { get; }
+
+    /// <summary>Raised on a background thread.</summary>
+    event Action? IsBusyChanged;
+
     void InitializeSchema();
 
     Task StartAutomaticIndexingAsync();
@@ -31,9 +37,20 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
     private CancellationTokenSource? _automaticIndexing;
     private DateTime? _lastScanFinished;
     private int _reconciliationPending;
+    private int _busyCount;
     private bool _disposed;
 
-    public void InitializeSchema() => indexManager.Initialize();
+    public event Action? IsBusyChanged;
+
+    public bool IsBusy => Volatile.Read(ref _busyCount) > 0;
+
+    public void InitializeSchema()
+    {
+        using (BeginWork())
+        {
+            indexManager.Initialize();
+        }
+    }
 
     public async Task StartAutomaticIndexingAsync()
     {
@@ -157,8 +174,20 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         }
     }
 
+    private BusyScope BeginWork() => new(this);
+
+    private void ChangeBusyCount(int change)
+    {
+        var count = Interlocked.Add(ref _busyCount, change);
+        if (count == 0 || (count == 1 && change > 0))
+        {
+            IsBusyChanged?.Invoke();
+        }
+    }
+
     private async Task ScanAsync(CancellationToken token)
     {
+        using var work = BeginWork();
         var roots = fileIndexer.GetIndexRoots();
         Log.Information("Index scan started for {RootCount} root(s): {Roots}", roots.Count, string.Join(", ", roots));
 
@@ -182,7 +211,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         }
 
         var pruned = await indexManager
-            .PruneAsync(scan, item => ShouldKeepUnseen(item, policy, apps.IsComplete), cancellationToken: token)
+            .PruneAsync(scan, item => ShouldKeepUnseen(item, policy, apps), cancellationToken: token)
             .ConfigureAwait(false);
         await indexManager.CompactAsync().ConfigureAwait(false);
         _lastScanFinished = DateTime.UtcNow;
@@ -195,20 +224,20 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         var apps = appIndexer.GetApps();
         await indexManager.InsertOrUpdateAsync(apps.Apps, scan).ConfigureAwait(false);
         await indexManager
-            .PruneAsync(scan, item => ShouldKeepUnseenApp(item, apps.IsComplete), appsOnly: true, token)
+            .PruneAsync(scan, item => ShouldKeepUnseenApp(item, apps), appsOnly: true, token)
             .ConfigureAwait(false);
     }
 
-    private static bool ShouldKeepUnseen(SearchResult item, IndexPathPolicy policy, bool appScanIsComplete)
+    private static bool ShouldKeepUnseen(SearchResult item, IndexPathPolicy policy, AppScanResult apps)
         => item.TypeHint == TypeHints.App
-            ? ShouldKeepUnseenApp(item, appScanIsComplete)
+            ? ShouldKeepUnseenApp(item, apps)
             // Items the watcher added during the scan, or in a folder that could not be read, are unseen but still valid.
             : policy.ShouldIndex(item.Path);
 
-    private static bool ShouldKeepUnseenApp(SearchResult item, bool appScanIsComplete)
+    private static bool ShouldKeepUnseenApp(SearchResult item, AppScanResult apps)
         => item.Path.StartsWith(IndexedItemFactory.StoreAppPathPrefix, StringComparison.OrdinalIgnoreCase)
-            ? !appScanIsComplete
-            : File.Exists(item.Path);
+            ? !apps.IsComplete
+            : !apps.DuplicatePaths.Contains(item.Path) && File.Exists(item.Path);
 
     private async Task RunPeriodicIndexingAsync(CancellationToken token)
     {
@@ -292,5 +321,18 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         _fileWatcher = null;
         _appWatcher?.Dispose();
         _appWatcher = null;
+    }
+
+    private sealed class BusyScope : IDisposable
+    {
+        private readonly IndexingCoordinator _owner;
+
+        public BusyScope(IndexingCoordinator owner)
+        {
+            _owner = owner;
+            owner.ChangeBusyCount(1);
+        }
+
+        public void Dispose() => _owner.ChangeBusyCount(-1);
     }
 }

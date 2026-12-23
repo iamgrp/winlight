@@ -1,4 +1,5 @@
 using Winlight.Services;
+using Winlight.Settings;
 using Xunit;
 
 namespace Winlight.Tests;
@@ -78,4 +79,38 @@ public sealed class IndexingCoordinatorTests
             index,
             new AppIndexer(storeApps, [shortcutFolder ?? TestFactory.CreateTempDirectory()]),
             new FileIndexer(roots: [root]));
+
+    [Fact]
+    public async Task RebuildIndexAsync_ReportsBusyUntilTheScanEnds()
+    {
+        using var index = TestFactory.CreateIndex();
+        var settings = new InMemorySettingsStore(new WinlightSettings());
+        using var coordinator = new IndexingCoordinator(
+            index, new AppIndexer(new FakeStoreAppCatalog(), []), new FileIndexer(settings, [TestFactory.CreateTempDirectory()]));
+        var states = new List<bool>();
+        coordinator.IsBusyChanged += () => states.Add(coordinator.IsBusy);
+
+        await coordinator.RebuildIndexAsync(isAutomatic: false);
+
+        Assert.Equal([true, false], states);
+    }
+
+    [Fact]
+    public async Task RebuildIndexAsync_RemovesDuplicateShortcutsThatWereIndexedBefore()
+    {
+        using var index = TestFactory.CreateIndex();
+        var folder = TestFactory.CreateTempDirectory();
+        Directory.CreateDirectory(Path.Combine(folder, "Anki"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "Anki.lnk"), string.Empty);
+        var duplicate = Path.Combine(folder, "Anki", "Anki.lnk");
+        await File.WriteAllTextAsync(duplicate, string.Empty);
+        await index.InsertOrUpdateAsync([IndexedItemFactory.CreateAppShortcut(duplicate)!]);
+        var apps = new AppIndexer(new FakeStoreAppCatalog(), [folder], _ => new ShortcutTarget("anki.exe", string.Empty));
+        using var coordinator = new IndexingCoordinator(
+            index, apps, new FileIndexer(new InMemorySettingsStore(new WinlightSettings()), [TestFactory.CreateTempDirectory()]));
+
+        await coordinator.RebuildIndexAsync(isAutomatic: false);
+
+        Assert.Equal(Path.Combine(folder, "Anki.lnk"), Assert.Single(await index.SearchAsync("anki")).Path);
+    }
 }

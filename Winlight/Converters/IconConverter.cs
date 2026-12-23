@@ -6,7 +6,7 @@ namespace Winlight.Converters;
 
 public sealed class IconConverter : IValueConverter
 {
-    private const string AppIcon = "\uE718";
+    private const string AppIcon = "\uECAA";
     private const string FolderIcon = "\uE8B7";
     private const string ImageIcon = "\uEB9F";
     private const string VideoIcon = "\uE714";

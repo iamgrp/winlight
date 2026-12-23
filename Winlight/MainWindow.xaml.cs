@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,8 +10,11 @@ using Winlight.Models;
 using Winlight.Services;
 using Winlight.ViewModels;
 using Windows.Graphics;
+using Windows.System;
+using Windows.UI.ViewManagement;
 using WinRT.Interop;
 using WinUIEx;
+using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
 
 namespace Winlight;
 
@@ -23,13 +27,17 @@ public sealed partial class MainWindow : WindowEx
     private readonly AppWindow _appWindow;
     private LauncherLayout _layout;
     private bool _isFirstRunDialogOpen;
+    private int _visibleRows;
     private CancellationTokenSource? _searchDebounceCancellation;
+    private Task _latestSearch = Task.CompletedTask;
+    private string _latestSearchText = string.Empty;
 
     public MainWindow(MainViewModel viewModel, IHotkeyService hotkeyService, IWindowChromeService windowChromeService)
     {
         ViewModel = viewModel;
         _hotkeyService = hotkeyService;
         _windowChromeService = windowChromeService;
+        ShowLauncherCommand = new RelayCommand(ShowLauncher);
         SelectLauncherHotkeyCommand = new ParameterizedRelayCommand(SelectLauncherHotkey);
 
         _hwnd = WindowNative.GetWindowHandle(this);
@@ -51,28 +59,16 @@ public sealed partial class MainWindow : WindowEx
 
         RegisterInitialLauncherHotkey();
         ResultsList.ItemsSource = ViewModel.Results;
+        ViewModel.IndexingStateChanged += OnIndexingStateChanged;
+        UpdateSuggestion();
         ViewModel.Initialize();
     }
 
     public MainViewModel ViewModel { get; }
 
+    public ICommand ShowLauncherCommand { get; }
+
     public ICommand SelectLauncherHotkeyCommand { get; }
-
-    public double BaseScale => _layout.Scale;
-
-    public double TopBarHeight => 64 * BaseScale;
-
-    public double SearchTextSize => 24 * BaseScale;
-
-    public double SearchIconSize => 24 * BaseScale;
-
-    public double FilterSize => 64 * BaseScale;
-
-    public double FilterIconSize => 18 * BaseScale;
-
-    public CornerRadius FilterCornerRadius => new(32 * BaseScale);
-
-    public CornerRadius SearchPillCornerRadius => new(32 * BaseScale);
 
     private static void ConfigurePresenter(AppWindow appWindow)
     {
@@ -90,11 +86,12 @@ public sealed partial class MainWindow : WindowEx
     private LauncherLayout CalculateLayout()
     {
         var workArea = CurrentDisplay.WorkArea;
-        return LauncherLayout.Calculate(workArea.Width, workArea.Height, _windowChromeService.GetDpiScale(_hwnd));
+        return LauncherLayout.Calculate(workArea.Width, workArea.Height, _windowChromeService.GetDpiScale(_hwnd), new UISettings().TextScaleFactor);
     }
 
     private void PlaceWindow()
     {
+        SearchRow.Height = _layout.SearchRowHeight;
         ResizeWindow();
         var workArea = CurrentDisplay.WorkArea;
         _appWindow.Move(new PointInt32(
@@ -104,7 +101,7 @@ public sealed partial class MainWindow : WindowEx
 
     private void ResizeWindow()
     {
-        var height = _resultsPanelVisible || _isFirstRunDialogOpen ? _layout.ExpandedHeight : _layout.CollapsedHeight;
+        var height = _isFirstRunDialogOpen ? _layout.DialogHeight : _layout.GetHeight(_visibleRows);
         if (_appWindow.ClientSize.Width != _layout.Width || _appWindow.ClientSize.Height != height)
         {
             _appWindow.ResizeClient(new SizeInt32(_layout.Width, height));
@@ -129,7 +126,6 @@ public sealed partial class MainWindow : WindowEx
         if (layout != _layout)
         {
             _layout = layout;
-            Bindings.Update();
             PlaceWindow();
         }
 
@@ -140,6 +136,7 @@ public sealed partial class MainWindow : WindowEx
         {
             SearchInput.Focus(FocusState.Programmatic);
             SearchInput.SelectAll();
+            ScheduleSearch(runImmediately: true);
         }
     }
 
@@ -204,6 +201,7 @@ public sealed partial class MainWindow : WindowEx
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        ViewModel.IndexingStateChanged -= OnIndexingStateChanged;
         _searchDebounceCancellation?.Cancel();
         _hotkeyService.Dispose();
         DisposeTrayIcon();
@@ -211,20 +209,24 @@ public sealed partial class MainWindow : WindowEx
         ViewModel.Dispose();
     }
 
-    private bool _resultsPanelVisible;
-
     private void SearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {
-        ScheduleSearch();
+        // Pressing Enter may already have started this search.
+        if (SearchInput.Text != _latestSearchText)
+        {
+            PlaceSuggestion(null);
+            ScheduleSearch();
+        }
     }
 
     private void ScheduleSearch(bool runImmediately = false)
     {
+        _latestSearchText = SearchInput.Text;
         ViewModel.InvalidateSearch();
         _searchDebounceCancellation?.Cancel();
         var cancellation = new CancellationTokenSource();
         _searchDebounceCancellation = cancellation;
-        _ = UpdateSearchAfterDelayAsync(cancellation, runImmediately);
+        _latestSearch = UpdateSearchAfterDelayAsync(cancellation, runImmediately);
     }
 
     private async Task UpdateSearchAfterDelayAsync(CancellationTokenSource cancellation, bool runImmediately)
@@ -258,100 +260,44 @@ public sealed partial class MainWindow : WindowEx
 
     private async Task UpdateSearchAsync(CancellationToken cancellationToken)
     {
-        var query = SearchInput.Text;
-        var applied = await ViewModel.SearchAsync(query, GetActiveFilter(), cancellationToken);
-        if (!applied)
+        if (await ViewModel.SearchAsync(SearchInput.Text, GetActiveFilter(), cancellationToken))
         {
-            return;
-        }
-
-        var shouldShowResults = !string.IsNullOrWhiteSpace(query) && ViewModel.Results.Count > 0;
-        if (shouldShowResults)
-        {
-            if (!_resultsPanelVisible)
-            {
-                ResultsContainer.Visibility = Visibility.Visible;
-                _resultsPanelVisible = true;
-                ResizeWindow();
-            }
-
-            ResultsList.SelectedIndex = 0;
-            return;
-        }
-
-        if (_resultsPanelVisible)
-        {
-            ResultsContainer.Visibility = Visibility.Collapsed;
-            _resultsPanelVisible = false;
-            ResizeWindow();
+            ShowResults();
         }
     }
 
-    private void SearchInput_KeyDown(object sender, KeyRoutedEventArgs e) => HandleKeyDown(e);
-
-    private void ResultsList_KeyDown(object sender, KeyRoutedEventArgs e) => HandleKeyDown(e);
-
-    private void HandleKeyDown(KeyRoutedEventArgs e)
+    private void SearchInput_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var ctrlPressed = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
-            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var ctrlPressed = IsKeyDown(VirtualKey.Control);
+        switch (e.Key)
+        {
+            case VirtualKey.Escape:
+                _windowChromeService.Hide(_hwnd);
+                break;
+            case VirtualKey.Tab:
+                CycleFilter(backwards: IsKeyDown(VirtualKey.Shift));
+                break;
+            case VirtualKey.Down:
+                MoveSelection(1);
+                break;
+            case VirtualKey.Up:
+                MoveSelection(-1);
+                break;
+            case VirtualKey.Enter:
+                _ = OpenSelectedAsync(revealInExplorer: ctrlPressed);
+                break;
+            case VirtualKey.C when ctrlPressed && SearchInput.SelectionLength == 0:
+                CopySelectedPath();
+                break;
+            default:
+                return;
+        }
 
-        if (e.Key == Windows.System.VirtualKey.Escape)
-        {
-            _windowChromeService.Hide(_hwnd);
-            e.Handled = true;
-        }
-        else if (e.Key == Windows.System.VirtualKey.Tab)
-        {
-            CycleFilter();
-            e.Handled = true;
-        }
-        else if (e.Key == Windows.System.VirtualKey.Down && ViewModel.Results.Count > 0)
-        {
-            ResultsList.SelectedIndex = Math.Min(ViewModel.Results.Count - 1, ResultsList.SelectedIndex + 1);
-            ResultsList.Focus(FocusState.Programmatic);
-            e.Handled = true;
-        }
-        else if (e.Key == Windows.System.VirtualKey.Up && ViewModel.Results.Count > 0)
-        {
-            if (ResultsList.SelectedIndex <= 0)
-            {
-                ResultsList.SelectedIndex = 0;
-                SearchInput.Focus(FocusState.Programmatic);
-            }
-            else
-            {
-                ResultsList.SelectedIndex--;
-            }
-
-            e.Handled = true;
-        }
-        else if (e.Key == Windows.System.VirtualKey.Enter && ResultsList.SelectedItem is SearchResult result)
-        {
-            _ = ExecuteAndHideAsync(result, ctrlPressed);
-            e.Handled = true;
-        }
-        else if (e.Key == Windows.System.VirtualKey.C && ctrlPressed && ResultsList.SelectedItem is SearchResult copyResult)
-        {
-            ViewModel.CopyPath(copyResult);
-            e.Handled = true;
-        }
+        e.Handled = true;
     }
 
-    private async void ResultsList_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is SearchResult result)
-        {
-            await ExecuteAndHideAsync(result, revealInExplorer: false);
-        }
-    }
-
-    private async Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)
-    {
-        var execution = ViewModel.ExecuteAsync(result, revealInExplorer);
-        _windowChromeService.Hide(_hwnd);
-        await execution;
-    }
+    private static bool IsKeyDown(VirtualKey key)
+        => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {

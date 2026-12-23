@@ -182,4 +182,35 @@ public sealed class MainViewModelTests
 
         return false;
     }
+
+    [Fact]
+    public async Task SearchAsync_BlankQuery_ShowsRecentItems()
+    {
+        var index = new ScriptedSearchIndex();
+        index.Recent.Add(TestFactory.Result("recent", "Recent", "App"));
+        var viewModel = TestFactory.CreateViewModel(new InMemorySettingsStore(new WinlightSettings()), new RecordingIndexingCoordinator(), index);
+
+        Assert.True(await viewModel.SearchAsync(" ", "All"));
+
+        Assert.Equal("recent", Assert.Single(viewModel.Results).Id);
+        Assert.Null(viewModel.GetStatus(" "));
+    }
+
+    [Fact]
+    public void GetStatus_NoResults_SaysWhy()
+    {
+        var coordinator = new RecordingIndexingCoordinator();
+        var enabled = TestFactory.CreateViewModel(
+            new InMemorySettingsStore(new WinlightSettings { EnableBackgroundIndexing = true }), coordinator, new ScriptedSearchIndex());
+        var disabled = TestFactory.CreateViewModel(
+            new InMemorySettingsStore(new WinlightSettings { EnableBackgroundIndexing = false }), coordinator, new ScriptedSearchIndex());
+
+        Assert.Null(enabled.GetStatus(""));
+        Assert.Equal("No results for “abc”", enabled.GetStatus("abc "));
+        Assert.Contains("indexing is off", disabled.GetStatus("abc"));
+
+        coordinator.IsBusy = true;
+        Assert.Contains("still indexing", enabled.GetStatus("abc"));
+        Assert.Contains("Indexing", enabled.GetStatus(""));
+    }
 }

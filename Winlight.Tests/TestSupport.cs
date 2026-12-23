@@ -149,6 +149,12 @@ internal sealed class RecordingIndexingCoordinator : IIndexingCoordinator
 
     public int RebuildCount { get; private set; }
 
+    public bool IsBusy { get; set; }
+
+    public event Action? IsBusyChanged;
+
+    public void RaiseIsBusyChanged() => IsBusyChanged?.Invoke();
+
     public void InitializeSchema()
     {
     }
@@ -182,6 +188,11 @@ internal sealed class ScriptedSearchIndex : ISearchIndex
     public List<string> IncrementedIds { get; } = [];
 
     public Task IncrementResult { get; set; } = Task.CompletedTask;
+
+    public List<SearchResult> Recent { get; } = [];
+
+    public Task<List<SearchResult>> GetRecentAsync(string filter = "All", CancellationToken cancellationToken = default)
+        => Task.FromResult(Recent.ToList());
 
     public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
     {

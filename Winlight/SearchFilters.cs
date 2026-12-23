@@ -13,9 +13,19 @@ internal static class SearchFilters
         "Video"
     ];
 
-    public static string NextAfter(string current)
+    public static string NextAfter(string current) => Move(current, 1);
+
+    public static string PreviousBefore(string current) => Move(current, OrderedFilters.Length - 1);
+
+    public static string GetDisplayName(string filter) => filter switch
     {
-        var index = Array.IndexOf(OrderedFilters, current);
-        return OrderedFilters[(index + 1) % OrderedFilters.Length];
-    }
+        "Apps" => "Apps only",
+        "FilesAndFolders" => "Files and folders only",
+        "Image" => "Images only",
+        "Video" => "Videos only",
+        _ => "All results"
+    };
+
+    private static string Move(string current, int steps)
+        => OrderedFilters[(Array.IndexOf(OrderedFilters, current) + steps) % OrderedFilters.Length];
 }

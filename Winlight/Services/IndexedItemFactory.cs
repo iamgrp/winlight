@@ -97,7 +97,7 @@ public static class IndexedItemFactory
         }
     }
 
-    public static SearchResult? CreateAppShortcut(string path)
+    public static SearchResult? CreateAppShortcut(string path, string subtitle = "")
     {
         try
         {
@@ -110,7 +110,7 @@ public static class IndexedItemFactory
             {
                 Id = path,
                 Title = Path.GetFileNameWithoutExtension(path),
-                Subtitle = TypeHints.App,
+                Subtitle = subtitle,
                 Path = path,
                 TypeHint = TypeHints.App,
                 Extension = Path.GetExtension(path),
@@ -135,7 +135,6 @@ public static class IndexedItemFactory
         {
             Id = path,
             Title = name,
-            Subtitle = TypeHints.App,
             Path = path,
             TypeHint = TypeHints.App
         };

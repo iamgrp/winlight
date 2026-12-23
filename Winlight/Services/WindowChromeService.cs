@@ -24,8 +24,7 @@ public sealed class WindowChromeService : IWindowChromeService
     private const int DwmwaBorderColor = 34;
     private const int DwmwaColorNone = unchecked((int)0xFFFFFFFE);
     private const int DwmwaWindowCornerPreference = 33;
-    private const int DwmwcpDoNotRound = 1;
-    private const int DwmwaVisibleFrameBorderThickness = 37;
+    private const int DwmwcpRound = 2;
 
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
@@ -63,11 +62,9 @@ public sealed class WindowChromeService : IWindowChromeService
         var colorNone = DwmwaColorNone;
         DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref colorNone, sizeof(int));
 
-        var cornerPreference = DwmwcpDoNotRound;
+        // Windows 11 rounds the corners and adds a shadow. Windows 10 ignores this and keeps them square.
+        var cornerPreference = DwmwcpRound;
         DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref cornerPreference, sizeof(int));
-
-        var borderThickness = 0;
-        DwmSetWindowAttribute(hwnd, DwmwaVisibleFrameBorderThickness, ref borderThickness, sizeof(int));
     }
 
     public void Hide(IntPtr hwnd) => ShowWindow(hwnd, SwHide);

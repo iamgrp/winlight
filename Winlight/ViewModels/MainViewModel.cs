@@ -127,6 +127,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Raised on a background thread when <see cref="GetStatus"/> may have changed.</summary>
+    public event Action? IndexingStateChanged
+    {
+        add => _indexingCoordinator.IsBusyChanged += value;
+        remove => _indexingCoordinator.IsBusyChanged -= value;
+    }
+
+    /// <summary>The message to show instead of results, or null when there is nothing to explain.</summary>
+    public string? GetStatus(string query)
+    {
+        if (Results.Count > 0)
+        {
+            return null;
+        }
+
+        var isBlank = string.IsNullOrWhiteSpace(query);
+        if (_indexingCoordinator.IsBusy)
+        {
+            return isBlank ? "Indexing your files…" : "Nothing found yet. Winlight is still indexing your files.";
+        }
+
+        if (isBlank)
+        {
+            return null;
+        }
+
+        return _enableBackgroundIndexing
+            ? $"No results for “{query.Trim()}”"
+            : $"No results for “{query.Trim()}”. Background indexing is off; turn it on in the tray settings.";
+    }
+
+    public static string AppVersion { get; } =
+        "Winlight " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? string.Empty);
+
     public bool ShouldShowFirstRun => !_settings.HasCompletedFirstRun;
 
     public string LauncherHotkey => HotkeyGesture.Normalize(_settings.LauncherHotkey).Gesture;
@@ -229,6 +263,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(LauncherHotkey));
     }
 
+    /// <summary>
+    /// Fills <see cref="Results"/>, with recently opened items when the query is blank. Returns false if newer input took over.
+    /// </summary>
     public async Task<bool> SearchAsync(string query, string filter, CancellationToken cancellationToken = default)
     {
         var searchVersion = Interlocked.Increment(ref _searchVersion);
@@ -237,15 +274,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            Results.Clear();
-            return true;
-        }
-
         try
         {
-            var searchResults = await _searchIndex.SearchAsync(query, filter, cancellationToken);
+            var searchResults = string.IsNullOrWhiteSpace(query)
+                ? await _searchIndex.GetRecentAsync(filter, cancellationToken)
+                : await _searchIndex.SearchAsync(query, filter, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (searchVersion != _searchVersion)
             {

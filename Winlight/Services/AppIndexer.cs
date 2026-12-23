@@ -4,11 +4,16 @@ using Winlight.Models;
 namespace Winlight.Services;
 
 /// <param name="IsComplete">False when some apps could not be listed, so missing ones must not be treated as uninstalled.</param>
-public sealed record AppScanResult(IReadOnlyList<SearchResult> Apps, bool IsComplete);
+/// <param name="DuplicatePaths">Shortcuts left out because another one opens the same program.</param>
+public sealed record AppScanResult(IReadOnlyList<SearchResult> Apps, bool IsComplete, IReadOnlySet<string> DuplicatePaths);
 
-public sealed class AppIndexer(IStoreAppCatalog? storeAppCatalog = null, IReadOnlyList<string>? shortcutFolders = null)
+public sealed class AppIndexer(
+    IStoreAppCatalog? storeAppCatalog = null,
+    IReadOnlyList<string>? shortcutFolders = null,
+    Func<string, ShortcutTarget?>? readShortcutTarget = null)
 {
     private readonly IStoreAppCatalog _storeAppCatalog = storeAppCatalog ?? new ShellStoreAppCatalog();
+    private readonly Func<string, ShortcutTarget?> _readShortcutTarget = readShortcutTarget ?? ShortcutTargetReader.Read;
 
     public IReadOnlyList<string> ShortcutFolders { get; } = shortcutFolders ??
     [
@@ -18,10 +23,17 @@ public sealed class AppIndexer(IStoreAppCatalog? storeAppCatalog = null, IReadOn
 
     public AppScanResult GetApps()
     {
-        var apps = new List<SearchResult>();
+        var shortcuts = new List<string>();
         foreach (var folder in ShortcutFolders)
         {
-            ScanDirectory(folder, apps);
+            FindShortcuts(folder, shortcuts);
+        }
+
+        var apps = new List<SearchResult>();
+        var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sameName in shortcuts.GroupBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase))
+        {
+            AddShortcuts(sameName.ToList(), apps, duplicates);
         }
 
         var storeApps = _storeAppCatalog.GetApps();
@@ -33,28 +45,70 @@ public sealed class AppIndexer(IStoreAppCatalog? storeAppCatalog = null, IReadOn
                 .Select(app => IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId)));
         }
 
-        return new AppScanResult(apps, IsComplete: storeApps != null);
+        return new AppScanResult(apps, IsComplete: storeApps != null, duplicates);
     }
 
-    private static void ScanDirectory(string directory, List<SearchResult> apps)
+    /// <summary>
+    /// Installers often add an app to the Start menu twice, for example directly and in a folder. Keeps one shortcut per
+    /// program, and shows the folder when shortcuts with the same name open different things.
+    /// </summary>
+    private void AddShortcuts(IReadOnlyList<string> sameName, List<SearchResult> apps, HashSet<string> duplicates)
+    {
+        var kept = sameName.Count == 1 ? sameName : RemoveDuplicates(sameName);
+        duplicates.UnionWith(sameName.Except(kept));
+        foreach (var path in kept)
+        {
+            var subtitle = kept.Count == 1 ? string.Empty : GetFolderName(path);
+            if (IndexedItemFactory.CreateAppShortcut(path, subtitle) is { } app)
+            {
+                apps.Add(app);
+            }
+        }
+    }
+
+    private List<string> RemoveDuplicates(IReadOnlyList<string> sameName)
+    {
+        // Shortcuts in the Startup folder may open the app hidden, so they only count when there is no other.
+        var candidates = sameName.Where(path => !IsInStartupFolder(path)).ToList();
+        if (candidates.Count == 0)
+        {
+            candidates = sameName.ToList();
+        }
+
+        return candidates
+            .OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
+            .Select(path => (Path: path, Target: _readShortcutTarget(path) ?? new ShortcutTarget(path, string.Empty)))
+            .GroupBy(shortcut => shortcut.Target.Path, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(sameProgram =>
+            {
+                // Different arguments can mean different tools, as with command prompts, unless one just opens the program.
+                var plain = sameProgram.Where(shortcut => shortcut.Target.Arguments.Length == 0).Take(1).ToList();
+                return plain.Count > 0 ? plain : sameProgram.DistinctBy(shortcut => shortcut.Target.Arguments);
+            })
+            .Select(shortcut => shortcut.Path)
+            .ToList();
+    }
+
+    private string GetFolderName(string shortcutPath)
+    {
+        var folder = Path.GetDirectoryName(shortcutPath) ?? string.Empty;
+        return ShortcutFolders.Contains(folder, StringComparer.OrdinalIgnoreCase) ? "Start menu" : Path.GetFileName(folder);
+    }
+
+    private static bool IsInStartupFolder(string path)
+        => string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "Startup", StringComparison.OrdinalIgnoreCase);
+
+    private static void FindShortcuts(string directory, List<string> shortcuts)
     {
         if (!Directory.Exists(directory))
         {
             return;
         }
 
-        foreach (var file in SafeEnumerate(directory, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"))
-        {
-            var app = IndexedItemFactory.CreateAppShortcut(file);
-            if (app != null)
-            {
-                apps.Add(app);
-            }
-        }
-
+        shortcuts.AddRange(SafeEnumerate(directory, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"));
         foreach (var subdirectory in SafeEnumerate(directory, Directory.EnumerateDirectories, "app subdirectories"))
         {
-            ScanDirectory(subdirectory, apps);
+            FindShortcuts(subdirectory, shortcuts);
         }
     }
 

@@ -8,10 +8,12 @@ Winlight is a lightweight Windows launcher and local search overlay inspired by 
 - Local app indexing from Start Menu shortcuts and Microsoft Store apps.
 - Local file and folder indexing for common user folders, or for all fixed drives if you turn that on.
 - File classification for common images, videos, audio, documents, archives, executables, code files, and unknown files.
-- Result filters for apps, files and folders, images, and videos.
+- Suggestions of recently opened items before you type, and the icon Windows shows for each result.
+- Result filters for apps, files and folders, images, and videos. Press `Tab` to switch between them.
+- Right-click menu to open a result, show it in its folder (`Ctrl+Enter`), or copy its path (`Ctrl+C`).
 - Configurable launcher hotkey from preset global shortcuts.
 - Ranking based on exact matches, prefixes, acronyms, recency, and usage.
-- Tray menu controls for startup, indexing, index rebuilds, and logs.
+- Tray icon that opens Winlight with a click, with a menu for startup, indexing, index rebuilds, and logs.
 
 ## Privacy
 
@@ -19,7 +21,7 @@ Winlight does not index file contents and does not send search data over the net
 
 The app stores local data in these locations:
 
-- Index database: `%LOCALAPPDATA%\Winlight\index.db`
+- Index database, including when and how often you opened each item from Winlight: `%LOCALAPPDATA%\Winlight\index.db`
 - Settings: `%APPDATA%\Winlight\config.json`
 - Logs: `%APPDATA%\Winlight\Logs`
 

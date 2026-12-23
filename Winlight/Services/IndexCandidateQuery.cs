@@ -70,6 +70,17 @@ internal sealed class IndexCandidateQuery
     }
 
     /// <summary>
+    /// Selects what was opened last, already in display order.
+    /// </summary>
+    public static IndexCandidateQuery CreateRecent(string filter, int limit)
+        => new()
+        {
+            Clauses = $"WHERE i.UsageCount > 0 {GetFilterClause(filter)} ORDER BY i.LastLaunched DESC, i.UsageCount DESC LIMIT @CandidateLimit;",
+            NormalizedQuery = string.Empty,
+            CandidateLimit = limit
+        };
+
+    /// <summary>
     /// Reads the whole table to find text in the middle of words. Only used when the indexes found nothing.
     /// </summary>
     public static IndexCandidateQuery CreateFallback(string query, string filter, int candidateLimit)

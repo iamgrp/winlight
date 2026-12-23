@@ -34,9 +34,12 @@ public sealed partial class MainWindow
         ScheduleSearch(runImmediately: true);
     }
 
-    private void CycleFilter()
+    private void CycleFilter(bool backwards)
     {
-        SetActiveFilter(SearchFilters.NextAfter(GetActiveFilter()));
+        var current = GetActiveFilter();
+        var next = backwards ? SearchFilters.PreviousBefore(current) : SearchFilters.NextAfter(current);
+        SetActiveFilter(next);
+        Announce(SearchFilters.GetDisplayName(next));
         ScheduleSearch(runImmediately: true);
     }
 

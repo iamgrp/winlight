@@ -32,7 +32,9 @@ public sealed partial class MainWindow
         });
         content.Children.Add(new TextBlock
         {
-            Text = "You can start indexing now or leave it off and enable it later.",
+            Text = "You can start indexing now or leave it off and enable it later. " + (ViewModel.ActiveHotkey is { } hotkey
+                ? $"After this, press {DisplayName(hotkey)} to open Winlight."
+                : "After this, click the Winlight icon in the taskbar corner to open it."),
             TextWrapping = TextWrapping.Wrap
         });
 
