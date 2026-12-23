@@ -1,24 +1,34 @@
 using H.NotifyIcon;
 using Serilog;
 using System.Drawing;
-using Windows.UI.ViewManagement;
+using System.Runtime.InteropServices;
+using WinUIEx.Messaging;
 
 namespace Winlight;
 
 public sealed partial class MainWindow
 {
-    private UISettings? _uiSettings;
+    private const uint WmSettingChange = 0x001A;
+
+    private WindowMessageMonitor? _settingChangeMonitor;
 
     private void ConfigureTrayIcon()
     {
         UpdateTrayIconForTheme();
 
-        _uiSettings = new UISettings();
-        _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
+        _settingChangeMonitor = new WindowMessageMonitor(_hwnd);
+        _settingChangeMonitor.WindowMessageReceived += OnWindowMessageReceived;
     }
 
-    private void OnSystemColorValuesChanged(UISettings sender, object args)
-        => DispatcherQueue.TryEnqueue(UpdateTrayIconForTheme);
+    private void OnWindowMessageReceived(object? sender, WindowMessageEventArgs args)
+    {
+        // Windows sends this for every light/dark change, including one that only affects the taskbar.
+        if (args.Message.MessageId == WmSettingChange
+            && Marshal.PtrToStringUni(args.Message.LParam) == "ImmersiveColorSet")
+        {
+            DispatcherQueue.TryEnqueue(UpdateTrayIconForTheme);
+        }
+    }
 
     private void UpdateTrayIconForTheme()
     {
@@ -29,7 +39,9 @@ public sealed partial class MainWindow
 
         try
         {
-            var iconPath = AppAssets.GetTrayIconPath(AppAssets.ShouldUseDarkTrayIcon(), GetTrayIconSize());
+            var iconPath = AppAssets.GetTrayIconPath(
+                AppAssets.ShouldUseDarkTrayIcon(),
+                AppAssets.GetTrayIconSize(_windowChromeService.GetDpiScale(_hwnd)));
             if (!File.Exists(iconPath))
             {
                 Log.Warning("Tray icon asset not found at {IconPath}", iconPath);
@@ -63,25 +75,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private int GetTrayIconSize()
-    {
-        var scale = _windowChromeService.GetDpiScale(_hwnd);
-        return scale switch
-        {
-            >= 2.0 => 32,
-            >= 1.25 => 24,
-            _ => 16
-        };
-    }
-
     private void DisposeTrayIcon()
     {
-        if (_uiSettings == null)
-        {
-            return;
-        }
-
-        _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
-        _uiSettings = null;
+        _settingChangeMonitor?.Dispose();
+        _settingChangeMonitor = null;
     }
 }
