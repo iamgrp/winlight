@@ -97,4 +97,12 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
+
+  <!-- The compiled UI is part of the build output but is not published by default; without it the app cannot start. -->
+  <Target Name="PublishCompiledXaml" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_CompiledXaml Include="$(OutDir)$(AssemblyName).pri;$(OutDir)**\*.xbf" Exclude="$(PublishDir)**" />
+      <ResolvedFileToPublish Include="@(_CompiledXaml)" RelativePath="%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

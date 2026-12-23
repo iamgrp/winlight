@@ -63,11 +63,22 @@ foreach ($platform in $Platforms) {
         throw "Publishing $rid failed."
     }
 
-    # Without its own copy of the Windows App Runtime the app does not start on a clean PC.
-    foreach ($requiredFile in "Winlight.exe", "coreclr.dll", "Microsoft.ui.xaml.dll", "Microsoft.WindowsAppRuntime.dll", "e_sqlite3.dll") {
+    # Winlight.pri holds the compiled UI. Without its own copy of the Windows App Runtime the app does not start on a clean PC.
+    foreach ($requiredFile in "Winlight.exe", "Winlight.pri", "coreclr.dll", "Microsoft.ui.xaml.dll", "Microsoft.WindowsAppRuntime.dll", "e_sqlite3.dll") {
         if (-not (Test-Path (Join-Path $publishDir $requiredFile))) {
             throw "The $rid build is missing $requiredFile."
         }
+    }
+
+    # Only on GitHub: on a developer's PC this would open their own Winlight data. ARM64 builds cannot run on x64.
+    if ($env:GITHUB_ACTIONS -and $platform -ne "ARM64") {
+        $app = Start-Process (Join-Path $publishDir "Winlight.exe") -PassThru
+        $null = $app.Handle
+        if ($app.WaitForExit(15000)) {
+            throw "The $rid build closed right after starting (exit code $($app.ExitCode))."
+        }
+        Stop-Process -Id $app.Id -Force
+        $app.WaitForExit()
     }
 
     if (Test-Path $zipPath) {
