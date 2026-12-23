@@ -126,8 +126,3 @@ Use `-p:Platform=x64`, `-p:Platform=x86`, or `-p:Platform=ARM64` when you need t
 - Dedicated filters for audio, documents, archives, executables, and code are not implemented yet.
 - Portable zip and unsigned x64 setup artifacts are supported. Signed installer/MSIX packages are not implemented yet.
 - Localization resources are not implemented yet.
-
-## Release Process
-
-- Release checklist: `docs/RELEASE_CHECKLIST.md`
-- Clean-machine smoke test: `docs/SMOKE_TEST.md`
