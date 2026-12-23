@@ -12,13 +12,13 @@
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#A6202020" />
+                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#80202020" />
                     <SolidColorBrush x:Key="LauncherBorderBrush" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="LauncherChipBrush" Color="#26FFFFFF" />
-                    <x:Double x:Key="LauncherSecondaryOpacity">0.85</x:Double>
+                    <x:Double x:Key="LauncherSecondaryOpacity">0.92</x:Double>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#99F6F6F6" />
+                    <SolidColorBrush x:Key="LauncherSurfaceBrush" Color="#73F6F6F6" />
                     <SolidColorBrush x:Key="LauncherBorderBrush" Color="#26000000" />
                     <SolidColorBrush x:Key="LauncherChipBrush" Color="#14000000" />
                     <x:Double x:Key="LauncherSecondaryOpacity">0.75</x:Double>

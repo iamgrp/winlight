@@ -173,9 +173,9 @@
                             <ResourceDictionary x:Key="Default">
                                 <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#14FFFFFF" />
                                 <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#1FFFFFFF" />
-                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#2BFFFFFF" />
-                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#36FFFFFF" />
-                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#26FFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#20FFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#29FFFFFF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#1CFFFFFF" />
                             </ResourceDictionary>
                             <ResourceDictionary x:Key="Light">
                                 <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0A000000" />
