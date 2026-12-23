@@ -9,10 +9,13 @@ namespace Winlight;
 /// </summary>
 internal static class Program
 {
+    /// <summary>Set when Windows starts Winlight at sign-in, so it waits in the tray instead of opening.</summary>
+    public const string BackgroundArgument = "--background";
+
     private const int AnyProcess = -1;
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         // Windows only lets the program the user just started take focus, so pass that right to the running instance.
         AllowSetForegroundWindow(AnyProcess);
@@ -27,7 +30,7 @@ internal static class Program
         {
             SynchronizationContext.SetSynchronizationContext(
                 new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            new App(instance);
+            new App(instance, startHidden: args.Contains(BackgroundArgument));
         });
     }
 

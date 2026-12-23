@@ -27,6 +27,7 @@ public sealed partial class MainWindow : WindowEx
     private readonly IHotkeyService _hotkeyService;
     private readonly IWindowChromeService _windowChromeService;
     private readonly IntPtr _hwnd;
+    private readonly bool _startHidden;
     private readonly AppWindow _appWindow;
     private LauncherLayout _layout;
     private bool _isFirstRunDialogOpen;
@@ -35,8 +36,9 @@ public sealed partial class MainWindow : WindowEx
     private Task _latestSearch = Task.CompletedTask;
     private string _latestSearchText = string.Empty;
 
-    public MainWindow(MainViewModel viewModel, IHotkeyService hotkeyService, IWindowChromeService windowChromeService)
+    public MainWindow(MainViewModel viewModel, IHotkeyService hotkeyService, IWindowChromeService windowChromeService, bool startHidden)
     {
+        _startHidden = startHidden;
         ViewModel = viewModel;
         _hotkeyService = hotkeyService;
         _windowChromeService = windowChromeService;

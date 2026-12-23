@@ -14,7 +14,14 @@ public sealed partial class MainWindow
             await ShowFirstRunDialogAsync();
         }
 
-        HideLauncher();
+        if (_startHidden)
+        {
+            HideLauncher();
+        }
+        else
+        {
+            ShowLauncher();
+        }
     }
 
     private async Task ShowFirstRunDialogAsync()

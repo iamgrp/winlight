@@ -7,11 +7,13 @@ public partial class App : Application
 {
     private readonly SingleInstanceGuard _instance;
     private readonly AppServices _services;
+    private readonly bool _startHidden;
     private MainWindow? _window;
 
-    internal App(SingleInstanceGuard instance)
+    internal App(SingleInstanceGuard instance, bool startHidden)
     {
         _instance = instance;
+        _startHidden = startHidden;
         AppServices.ConfigureLogging();
         RegisterExceptionLogging();
         InitializeComponent();
@@ -24,7 +26,8 @@ public partial class App : Application
         var window = new MainWindow(
             _services.CreateMainViewModel(ExitApplication),
             _services.CreateHotkeyService(),
-            _services.CreateWindowChromeService());
+            _services.CreateWindowChromeService(),
+            _startHidden);
         window.Closed += (_, _) => ShutDown();
         window.Activate();
         _window = window;
