@@ -389,16 +389,4 @@ public sealed class IndexManagerTests
                 ('C:\Old\quarterly report.txt', 'quarterly report.txt', 'C:\Old\quarterly report.txt', 'Document', 3);
             """);
     }
-
-    [Fact]
-    public async Task GetRecentAsync_ReturnsOpenedItemsForTheFilter()
-    {
-        using var index = TestFactory.CreateIndex();
-        await index.InsertOrUpdateAsync(TestFactory.SampleResults());
-        await index.IncrementUsageCountAsync("alpha-app");
-        await index.IncrementUsageCountAsync("holiday-image");
-
-        Assert.Equal(["alpha-app", "holiday-image"], (await index.GetRecentAsync()).Select(result => result.Id).Order());
-        Assert.Equal("holiday-image", Assert.Single(await index.GetRecentAsync("Image")).Id);
-    }
 }

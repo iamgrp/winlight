@@ -2,6 +2,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Serilog;
 using System.Windows.Input;
@@ -21,6 +22,8 @@ namespace Winlight;
 public sealed partial class MainWindow : WindowEx
 {
     private const int SearchDebounceMilliseconds = 16;
+    private const double PanelCornerRadius = 22;
+    private const double SeparateButtonGap = 10;
     private readonly IHotkeyService _hotkeyService;
     private readonly IWindowChromeService _windowChromeService;
     private readonly IntPtr _hwnd;
@@ -101,6 +104,7 @@ public sealed partial class MainWindow : WindowEx
 
     private void ResizeWindow()
     {
+        ApplyShape(isPanel: _visibleRows > 0 || _isFirstRunDialogOpen);
         var height = _isFirstRunDialogOpen ? _layout.DialogHeight : _layout.GetHeight(_visibleRows);
         if (_appWindow.ClientSize.Width != _layout.Width || _appWindow.ClientSize.Height != height)
         {
@@ -108,11 +112,60 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
+    /// <summary>
+    /// Switches between the search box with its separate round buttons, and one panel that holds everything.
+    /// </summary>
+    private void ApplyShape(bool isPanel)
+    {
+        var rowHeight = _layout.SearchRowHeight;
+
+        // The first-run dialog dims the whole rectangular window, which would show outside rounded corners.
+        var panelRadius = _isFirstRunDialogOpen ? 0 : PanelCornerRadius;
+        var corners = new CornerRadius(isPanel ? panelRadius : rowHeight / 2);
+        Grid.SetColumnSpan(Panel, isPanel ? 3 : 1);
+        Grid.SetRowSpan(Panel, isPanel ? 2 : 1);
+        PanelBlur.CornerRadius = corners;
+        PanelSurface.CornerRadius = corners;
+
+        SelectedIconSlot.Visibility = isPanel ? Visibility.Visible : Visibility.Collapsed;
+        FilterPanel.Spacing = isPanel ? 2 : SeparateButtonGap;
+        FilterPanel.Margin = new Thickness(isPanel ? 0 : SeparateButtonGap, 0, 0, 0);
+        var buttonSize = isPanel ? 34 : rowHeight;
+        foreach (var slot in FilterPanel.Children.Cast<Grid>())
+        {
+            var blur = (SystemBackdropElement)slot.Children[0];
+            var surface = (Border)slot.Children[1];
+            var button = (ToggleButton)slot.Children[2];
+            slot.Width = buttonSize;
+            slot.Height = buttonSize;
+            button.CornerRadius = new CornerRadius(buttonSize / 2);
+            button.FontSize = isPanel ? 15 : 20;
+
+            // Inside the panel the buttons need no background of their own.
+            var ownBackground = isPanel ? Visibility.Collapsed : Visibility.Visible;
+            blur.CornerRadius = button.CornerRadius;
+            blur.Visibility = ownBackground;
+            surface.CornerRadius = button.CornerRadius;
+            surface.Visibility = ownBackground;
+        }
+    }
+
+    /// <summary>
+    /// Hides the launcher and clears it, so it always opens as an empty search box.
+    /// </summary>
+    private void HideLauncher()
+    {
+        _windowChromeService.Hide(_hwnd);
+        SetActiveFilter(SearchFilters.All);
+        SearchInput.Text = string.Empty;
+        ScheduleSearch(runImmediately: true);
+    }
+
     private void ToggleVisibility()
     {
         if (_windowChromeService.IsVisible(_hwnd) && !_isFirstRunDialogOpen)
         {
-            _windowChromeService.Hide(_hwnd);
+            HideLauncher();
             return;
         }
 
@@ -135,8 +188,6 @@ public sealed partial class MainWindow : WindowEx
         if (!_isFirstRunDialogOpen)
         {
             SearchInput.Focus(FocusState.Programmatic);
-            SearchInput.SelectAll();
-            ScheduleSearch(runImmediately: true);
         }
     }
 
@@ -272,7 +323,7 @@ public sealed partial class MainWindow : WindowEx
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                _windowChromeService.Hide(_hwnd);
+                HideLauncher();
                 break;
             case VirtualKey.Tab:
                 CycleFilter(backwards: IsKeyDown(VirtualKey.Shift));
@@ -306,7 +357,7 @@ public sealed partial class MainWindow : WindowEx
             // The first-run question must stay on screen: the window has no taskbar button to bring it back.
             if (!_isFirstRunDialogOpen)
             {
-                _windowChromeService.Hide(_hwnd);
+                HideLauncher();
             }
         }
         else

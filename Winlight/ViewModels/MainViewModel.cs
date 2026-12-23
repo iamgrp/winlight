@@ -137,20 +137,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>The message to show instead of results, or null when there is nothing to explain.</summary>
     public string? GetStatus(string query)
     {
-        if (Results.Count > 0)
+        if (Results.Count > 0 || string.IsNullOrWhiteSpace(query))
         {
             return null;
         }
 
-        var isBlank = string.IsNullOrWhiteSpace(query);
         if (_indexingCoordinator.IsBusy)
         {
-            return isBlank ? "Indexing your files…" : "Nothing found yet. Winlight is still indexing your files.";
-        }
-
-        if (isBlank)
-        {
-            return null;
+            return "Nothing found yet. Winlight is still indexing your files.";
         }
 
         return _enableBackgroundIndexing
@@ -264,7 +258,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// Fills <see cref="Results"/>, with recently opened items when the query is blank. Returns false if newer input took over.
+    /// Fills <see cref="Results"/>. Returns false if newer input took over.
     /// </summary>
     public async Task<bool> SearchAsync(string query, string filter, CancellationToken cancellationToken = default)
     {
@@ -274,11 +268,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            Results.Clear();
+            return true;
+        }
+
         try
         {
-            var searchResults = string.IsNullOrWhiteSpace(query)
-                ? await _searchIndex.GetRecentAsync(filter, cancellationToken)
-                : await _searchIndex.SearchAsync(query, filter, cancellationToken);
+            var searchResults = await _searchIndex.SearchAsync(query, filter, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (searchVersion != _searchVersion)
             {

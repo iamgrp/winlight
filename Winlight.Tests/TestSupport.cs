@@ -189,11 +189,6 @@ internal sealed class ScriptedSearchIndex : ISearchIndex
 
     public Task IncrementResult { get; set; } = Task.CompletedTask;
 
-    public List<SearchResult> Recent { get; } = [];
-
-    public Task<List<SearchResult>> GetRecentAsync(string filter = "All", CancellationToken cancellationToken = default)
-        => Task.FromResult(Recent.ToList());
-
     public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
     {
         var completion = new TaskCompletionSource<List<SearchResult>>(TaskCreationOptions.RunContinuationsAsynchronously);

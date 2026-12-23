@@ -87,7 +87,6 @@ public sealed partial class MainWindow
     private async void UpdateSuggestion()
     {
         var result = ResultsList.SelectedItem as SearchResult;
-        SearchInput.PlaceholderText = result == null ? "Winlight Search" : string.Empty;
         PlaceSuggestion(result);
 
         SelectedIcon.Visibility = Visibility.Collapsed;
@@ -242,7 +241,7 @@ public sealed partial class MainWindow
     private async Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)
     {
         var execution = ViewModel.ExecuteAsync(result, revealInExplorer);
-        _windowChromeService.Hide(_hwnd);
+        HideLauncher();
         await execution;
     }
 }

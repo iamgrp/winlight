@@ -184,16 +184,18 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task SearchAsync_BlankQuery_ShowsRecentItems()
+    public async Task SearchAsync_BlankQuery_ShowsNothing()
     {
-        var index = new ScriptedSearchIndex();
-        index.Recent.Add(TestFactory.Result("recent", "Recent", "App"));
+        using var index = TestFactory.CreateIndex();
+        await index.InsertOrUpdateAsync(TestFactory.SampleResults());
+        await index.IncrementUsageCountAsync("alpha-app");
         var viewModel = TestFactory.CreateViewModel(new InMemorySettingsStore(new WinlightSettings()), new RecordingIndexingCoordinator(), index);
+        Assert.True(await viewModel.SearchAsync("alpha", "All"));
+        Assert.NotEmpty(viewModel.Results);
 
         Assert.True(await viewModel.SearchAsync(" ", "All"));
 
-        Assert.Equal("recent", Assert.Single(viewModel.Results).Id);
-        Assert.Null(viewModel.GetStatus(" "));
+        Assert.Empty(viewModel.Results);
     }
 
     [Fact]
@@ -211,6 +213,6 @@ public sealed class MainViewModelTests
 
         coordinator.IsBusy = true;
         Assert.Contains("still indexing", enabled.GetStatus("abc"));
-        Assert.Contains("Indexing", enabled.GetStatus(""));
+        Assert.Null(enabled.GetStatus(""));
     }
 }

@@ -19,10 +19,26 @@
     IsMinimizable="False">
 
     <winuiex:WindowEx.SystemBackdrop>
-        <local:LauncherBackdrop />
+        <winuiex:TransparentTintBackdrop TintColor="Transparent" />
     </winuiex:WindowEx.SystemBackdrop>
 
-    <Grid x:Name="RootGrid" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" CornerRadius="8">
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid.Resources>
+            <Style x:Key="FilterButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="IsTabStop" Value="False" />
+            </Style>
+        </Grid.Resources>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -61,32 +77,27 @@
             </tray:TaskbarIcon.ContextFlyout>
         </tray:TaskbarIcon>
 
+        <!-- Only the search box until something is typed, then the whole panel. See ApplyShape. -->
+        <Grid x:Name="Panel">
+            <SystemBackdropElement x:Name="PanelBlur">
+                <SystemBackdropElement.SystemBackdrop>
+                    <local:LauncherBackdrop />
+                </SystemBackdropElement.SystemBackdrop>
+            </SystemBackdropElement>
+            <Border x:Name="PanelSurface" Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" />
+        </Grid>
+
         <!-- Search box -->
-        <Grid x:Name="SearchRow" Grid.Row="0" Padding="18,0" ColumnSpacing="14">
+        <Grid x:Name="SearchRow" Grid.Row="0" Padding="18,0,8,0" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="28"/>
             </Grid.ColumnDefinitions>
-            <Grid.Resources>
-                <Style x:Key="FilterButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                    <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
-                    <Setter Property="FontSize" Value="15" />
-                    <Setter Property="Width" Value="34" />
-                    <Setter Property="Height" Value="34" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="CornerRadius" Value="17" />
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="0" />
-                    <Setter Property="IsTabStop" Value="False" />
-                </Style>
-            </Grid.Resources>
 
             <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE721;" FontSize="20" Opacity="{ThemeResource LauncherSecondaryOpacity}" />
 
             <Grid x:Name="SearchArea" Grid.Column="1" SizeChanged="SearchArea_SizeChanged">
-                <TextBox x:Name="SearchInput" AutomationProperties.Name="Search" FontSize="20" MinHeight="0" Padding="0,2" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" PreviewKeyDown="SearchInput_PreviewKeyDown">
+                <TextBox x:Name="SearchInput" PlaceholderText="Winlight Search" AutomationProperties.Name="Search" FontSize="20" MinHeight="0" Padding="0,2" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" TextChanged="SearchInput_TextChanged" PreviewKeyDown="SearchInput_PreviewKeyDown">
                     <TextBox.Resources>
                         <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                         <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -102,18 +113,55 @@
                 </Border>
             </Grid>
 
-            <StackPanel x:Name="FilterPanel" Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <ToggleButton x:Name="FilterApps" Style="{StaticResource FilterButtonStyle}" Content="&#xE71D;" AutomationProperties.Name="Filter apps" ToolTipService.ToolTip="Apps (Tab)" Tag="Apps" Click="FilterButton_Click" />
-                <ToggleButton x:Name="FilterFilesAndFolders" Style="{StaticResource FilterButtonStyle}" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" ToolTipService.ToolTip="Files and folders (Tab)" Tag="FilesAndFolders" Click="FilterButton_Click" />
-                <ToggleButton x:Name="FilterImages" Style="{StaticResource FilterButtonStyle}" Content="&#xEB9F;" AutomationProperties.Name="Filter images" ToolTipService.ToolTip="Images (Tab)" Tag="Image" Click="FilterButton_Click" />
-                <ToggleButton x:Name="FilterVideos" Style="{StaticResource FilterButtonStyle}" Content="&#xE714;" AutomationProperties.Name="Filter videos" ToolTipService.ToolTip="Videos (Tab)" Tag="Video" Click="FilterButton_Click" />
-            </StackPanel>
+        </Grid>
 
-            <Image x:Name="SelectedIcon" Grid.Column="3" Width="28" Height="28" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+        <!-- Filters: round buttons beside the search box, or small ones inside the panel -->
+        <StackPanel x:Name="FilterPanel" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid>
+                <SystemBackdropElement>
+                    <SystemBackdropElement.SystemBackdrop>
+                        <local:LauncherBackdrop />
+                    </SystemBackdropElement.SystemBackdrop>
+                </SystemBackdropElement>
+                <Border Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" />
+                <ToggleButton x:Name="FilterApps" Style="{StaticResource FilterButtonStyle}" Content="&#xE71D;" AutomationProperties.Name="Filter apps" ToolTipService.ToolTip="Apps (Tab)" Tag="Apps" Click="FilterButton_Click" />
+            </Grid>
+            <Grid>
+                <SystemBackdropElement>
+                    <SystemBackdropElement.SystemBackdrop>
+                        <local:LauncherBackdrop />
+                    </SystemBackdropElement.SystemBackdrop>
+                </SystemBackdropElement>
+                <Border Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" />
+                <ToggleButton x:Name="FilterFilesAndFolders" Style="{StaticResource FilterButtonStyle}" Content="&#xE8B7;" AutomationProperties.Name="Filter files and folders" ToolTipService.ToolTip="Files and folders (Tab)" Tag="FilesAndFolders" Click="FilterButton_Click" />
+            </Grid>
+            <Grid>
+                <SystemBackdropElement>
+                    <SystemBackdropElement.SystemBackdrop>
+                        <local:LauncherBackdrop />
+                    </SystemBackdropElement.SystemBackdrop>
+                </SystemBackdropElement>
+                <Border Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" />
+                <ToggleButton x:Name="FilterImages" Style="{StaticResource FilterButtonStyle}" Content="&#xEB9F;" AutomationProperties.Name="Filter images" ToolTipService.ToolTip="Images (Tab)" Tag="Image" Click="FilterButton_Click" />
+            </Grid>
+            <Grid>
+                <SystemBackdropElement>
+                    <SystemBackdropElement.SystemBackdrop>
+                        <local:LauncherBackdrop />
+                    </SystemBackdropElement.SystemBackdrop>
+                </SystemBackdropElement>
+                <Border Background="{ThemeResource LauncherSurfaceBrush}" BorderBrush="{ThemeResource LauncherBorderBrush}" BorderThickness="1" />
+                <ToggleButton x:Name="FilterVideos" Style="{StaticResource FilterButtonStyle}" Content="&#xE714;" AutomationProperties.Name="Filter videos" ToolTipService.ToolTip="Videos (Tab)" Tag="Video" Click="FilterButton_Click" />
+            </Grid>
+        </StackPanel>
+
+        <!-- The icon of what Enter opens -->
+        <Grid x:Name="SelectedIconSlot" Grid.Row="0" Grid.Column="2" Width="28" Margin="14,0,18,0">
+            <Image x:Name="SelectedIcon" Width="28" Height="28" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
         </Grid>
 
         <!-- Results, or a message when there are none -->
-        <Grid x:Name="ResultsContainer" Grid.Row="1" Visibility="Collapsed">
+        <Grid x:Name="ResultsContainer" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed">
             <Border Height="1" Margin="18,0" VerticalAlignment="Top" Background="{ThemeResource LauncherBorderBrush}" />
 
             <TextBlock x:Name="StatusText" Margin="20,0" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Opacity="{ThemeResource LauncherSecondaryOpacity}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />

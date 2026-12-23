@@ -6,13 +6,15 @@ namespace Winlight;
 
 public sealed partial class MainWindow
 {
+    private ToggleButton[] FilterButtons => [FilterApps, FilterFilesAndFolders, FilterImages, FilterVideos];
+
     private string GetActiveFilter()
     {
-        foreach (var child in FilterPanel.Children)
+        foreach (var button in FilterButtons)
         {
-            if (child is ToggleButton { IsChecked: true } toggleButton)
+            if (button.IsChecked == true)
             {
-                return toggleButton.Tag?.ToString() ?? SearchFilters.All;
+                return button.Tag?.ToString() ?? SearchFilters.All;
             }
         }
 
@@ -22,11 +24,11 @@ public sealed partial class MainWindow
     private void FilterButton_Click(object sender, RoutedEventArgs e)
     {
         var clicked = sender as ToggleButton;
-        foreach (var child in FilterPanel.Children)
+        foreach (var button in FilterButtons)
         {
-            if (child is ToggleButton toggleButton && toggleButton != clicked)
+            if (button != clicked)
             {
-                toggleButton.IsChecked = false;
+                button.IsChecked = false;
             }
         }
 
@@ -45,13 +47,10 @@ public sealed partial class MainWindow
 
     private void SetActiveFilter(string filter)
     {
-        foreach (var child in FilterPanel.Children)
+        foreach (var button in FilterButtons)
         {
-            if (child is ToggleButton toggleButton)
-            {
-                toggleButton.IsChecked = filter != SearchFilters.All
-                    && string.Equals(toggleButton.Tag?.ToString(), filter, StringComparison.Ordinal);
-            }
+            button.IsChecked = filter != SearchFilters.All
+                && string.Equals(button.Tag?.ToString(), filter, StringComparison.Ordinal);
         }
     }
 }

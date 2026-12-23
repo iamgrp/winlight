@@ -8,7 +8,7 @@ Winlight is a lightweight Windows launcher and local search overlay inspired by 
 - Local app indexing from Start Menu shortcuts and Microsoft Store apps.
 - Local file and folder indexing for common user folders, or for all fixed drives if you turn that on.
 - File classification for common images, videos, audio, documents, archives, executables, code files, and unknown files.
-- Suggestions of recently opened items before you type, and the icon Windows shows for each result.
+- The icon Windows shows for each result, and a preview of what `Enter` opens.
 - Result filters for apps, files and folders, images, and videos. Press `Tab` to switch between them.
 - Right-click menu to open a result, show it in its folder (`Ctrl+Enter`), or copy its path (`Ctrl+C`).
 - Configurable launcher hotkey from preset global shortcuts.

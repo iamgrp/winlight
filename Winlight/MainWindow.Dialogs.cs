@@ -14,7 +14,7 @@ public sealed partial class MainWindow
             await ShowFirstRunDialogAsync();
         }
 
-        _windowChromeService.Hide(_hwnd);
+        HideLauncher();
     }
 
     private async Task ShowFirstRunDialogAsync()

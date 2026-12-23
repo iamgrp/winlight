@@ -8,7 +8,6 @@ namespace Winlight.Services;
 public sealed class IndexManager : ISearchIndex, IDisposable
 {
     private const int FallbackCandidateLimit = 500;
-    private const int RecentLimit = 7;
     private const int PrunePageSize = 2000;
     private const int DeleteBatchSize = 500;
     private const long CompactionThresholdBytes = 64L * 1024 * 1024;
@@ -296,29 +295,6 @@ public sealed class IndexManager : ISearchIndex, IDisposable
 
     public Task<List<SearchResult>> SearchAsync(string query, string filter = "All", CancellationToken cancellationToken = default)
         => Task.Run(() => SearchCoreAsync(query, filter, cancellationToken), cancellationToken);
-
-    public Task<List<SearchResult>> GetRecentAsync(string filter = "All", CancellationToken cancellationToken = default)
-        => Task.Run(
-            async () =>
-            {
-                if (!_initialized || _disposed)
-                {
-                    return [];
-                }
-
-                try
-                {
-                    var recent = await QueryAsync(IndexCandidateQuery.CreateRecent(filter, RecentLimit), cancellationToken).ConfigureAwait(false);
-                    return recent.ToList();
-                }
-                catch (SqliteException ex)
-                {
-                    NoteCorruption(ex);
-                    Log.Warning(ex, "Failed to read recent items");
-                    return [];
-                }
-            },
-            cancellationToken);
 
     private async Task<List<SearchResult>> SearchCoreAsync(string query, string filter, CancellationToken cancellationToken)
     {
