@@ -21,6 +21,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+SetupIconFile=..\Winlight\Assets\App Icons\Winlight.ico
 UninstallDisplayIcon={app}\Winlight.exe
 CloseApplications=yes
 RestartApplications=no
