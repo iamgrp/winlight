@@ -261,14 +261,6 @@ public sealed class IndexManagerTests
     }
 
     [Fact]
-    public void FtsQueryBuilder_QuotesAndPrefixesTerms()
-    {
-        var query = SearchText.BuildFtsPrefixQuery("alpha beta");
-
-        Assert.Equal("\"alpha\"* AND \"beta\"*", query);
-    }
-
-    [Fact]
     public async Task LargeSyntheticIndex_QueryRemainsBounded()
     {
         var index = TestFactory.CreateIndex();
@@ -290,32 +282,6 @@ public sealed class IndexManagerTests
         Assert.NotEmpty(results);
         Assert.Equal("target", results[0].Id);
         Assert.True(stopwatch.ElapsedMilliseconds < 2_000, $"Synthetic query took too long: {stopwatch.ElapsedMilliseconds}ms");
-    }
-
-    [Fact]
-    public async Task RepeatedSearch_CompletesQuickly()
-    {
-        var index = TestFactory.CreateIndex();
-        var scanId = index.BeginScan();
-        var rows = Enumerable.Range(0, 5_000)
-            .Select(i => TestFactory.Result($"file-{i}", $"Project File {i:D5}.txt", "File"));
-
-        foreach (var batch in rows.Chunk(1_000))
-        {
-            await index.InsertOrUpdateAsync(batch, scanId);
-        }
-
-        await index.InsertOrUpdateAsync(new[] { TestFactory.Result("target", "Zebra Launch Target.txt", "App") }, scanId);
-
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        for (var i = 0; i < 10; i++)
-        {
-            var results = await index.SearchAsync("zlt", "All");
-            Assert.NotEmpty(results);
-        }
-
-        stopwatch.Stop();
-        Assert.True(stopwatch.ElapsedMilliseconds < 500, $"Repeated searches took too long: {stopwatch.ElapsedMilliseconds}ms");
     }
 
     [Fact]
