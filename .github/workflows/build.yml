@@ -54,6 +54,8 @@ jobs:
       - name: Audit packages
         shell: pwsh
         run: |
+          # The solution leaves the UI tests out of its restore, and the audit needs their packages too.
+          dotnet restore Winlight.UiTests
           # The command exits with 0 even when it finds vulnerable packages.
           $report = dotnet list Winlight.sln package --vulnerable --include-transitive | Out-String
           Write-Host $report

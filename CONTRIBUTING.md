@@ -15,6 +15,7 @@ Run these commands before sending changes:
 ```powershell
 dotnet build Winlight.sln -c Release --no-restore
 dotnet test Winlight.sln -c Release --no-restore --no-build
+dotnet restore Winlight.UiTests
 dotnet list Winlight.sln package --vulnerable --include-transitive
 ```
 
