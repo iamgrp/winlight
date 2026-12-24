@@ -25,7 +25,7 @@ The app stores local data in these locations:
 - Settings: `%APPDATA%\Winlight\config.json`
 - Logs: `%APPDATA%\Winlight\Logs`
 
-On first launch, Winlight asks whether to start local indexing. If enabled, file indexing uses common user folders by default: Desktop, Documents, Downloads, Pictures, Videos, and Music. To index every fixed drive instead, turn on `Index all drives` in the tray settings menu. Hidden and system folders, `AppData`, `node_modules` and version control folders are never indexed. Run at startup is opt-in.
+On first launch, Winlight asks whether to start local indexing. If enabled, file indexing uses common user folders by default: Desktop, Documents, Downloads, Pictures, Videos, and Music. To index every fixed drive instead, turn on `Index all drives` under `Settings` in the tray menu. Hidden and system folders, `AppData`, `node_modules` and version control folders are never indexed. Run at startup is opt-in.
 
 Published builds include `Remove-WinlightUserData.ps1` for users who want a full reset. The script removes the Winlight startup entry, closes Winlight if it is running, and deletes `%LOCALAPPDATA%\Winlight` plus `%APPDATA%\Winlight`. It does not delete files that were indexed.
 
@@ -41,6 +41,48 @@ To build from source:
 - Visual Studio with .NET 10 support or the .NET CLI on Windows.
 
 The repository includes `global.json` to pin the SDK feature band while allowing newer compatible .NET 10 SDKs.
+
+## Install
+
+Each release has two kinds of download:
+
+- **Setup**, `Winlight-<version>-win-x64-setup.exe`: recommended for most people. It installs for the current Windows user, needs no administrator rights, and adds Winlight to the Start menu and to the installed apps list in Windows Settings.
+- **Portable zip**, `Winlight-<version>-win-<architecture>.zip`: runs from any folder without installing. Available for x64, x86, and ARM64.
+
+Both are currently unsigned, so Windows SmartScreen may warn on first launch. Each download has a `.sha256` file if you want to verify it, or you can build Winlight from source.
+
+### Setup
+
+Install: run the setup file and follow the steps.
+
+Update: exit Winlight from the tray menu, then run the new setup file.
+
+Uninstall:
+
+1. Search for `Uninstall Winlight` in the Start menu, or find Winlight in the installed apps list in Windows Settings and choose to uninstall it.
+2. Choose whether to also delete your Winlight settings, logs, and search index. The files you indexed are never deleted.
+
+The uninstaller also closes Winlight and turns off `Run at startup`.
+
+### Portable zip
+
+Install:
+
+1. Extract the zip to a folder you control.
+2. Run `Winlight.exe`.
+
+Update:
+
+1. Exit Winlight from the tray menu.
+2. Extract the new zip over the old folder, or extract to a new folder.
+3. Run `Winlight.exe` again.
+
+Uninstall:
+
+1. Turn off `Run at startup` under `Settings` in the tray menu if you turned it on.
+2. Exit Winlight from the tray menu.
+3. To also delete settings, logs, and the search index, run `Remove-WinlightUserData.ps1` from the app folder, or delete `%LOCALAPPDATA%\Winlight` and `%APPDATA%\Winlight` yourself.
+4. Delete the app folder.
 
 ## Build
 
@@ -78,35 +120,7 @@ To also create the unsigned x64 setup executable, install Inno Setup 6 and run:
 ./scripts/package-release.ps1 -Version dev -BuildInstaller
 ```
 
-### Portable Releases
-
-Portable zip releases do not install system services or write machine-wide files.
-
-Winlight portable releases are currently unsigned. Windows SmartScreen may warn on first launch. SHA-256 checksums are published with release artifacts, and users who prefer full verification can build from source.
-
-For non-technical users, prefer the `Winlight-<version>-win-x64-setup.exe` artifact when available. It installs per-user, creates Start Menu entries, and adds an uninstaller entry without requiring administrator privileges.
-
-The setup executable is also currently unsigned, so Windows SmartScreen may still warn on first launch. During uninstall, setup users are asked whether to remove Winlight user data. Choosing yes deletes settings, logs, and the local search index for the current Windows user.
-
-Install:
-
-1. Download the zip for your architecture.
-2. Verify the `.sha256` checksum if desired.
-3. Extract the zip to a folder you control.
-4. Run `Winlight.exe`.
-
-Update:
-
-1. Exit Winlight from the tray menu.
-2. Extract the new zip over the old folder, or extract to a new folder.
-3. Run `Winlight.exe` again.
-
-Uninstall:
-
-1. Turn off `Run at startup` from the tray settings menu if it was enabled.
-2. Exit Winlight.
-3. Delete the extracted app folder.
-4. To remove settings, logs, and the local search index, run `Remove-WinlightUserData.ps1` before deleting the extracted app folder, or manually delete `%LOCALAPPDATA%\Winlight` and `%APPDATA%\Winlight`.
+Then run `artifacts/release/Winlight-dev-win-x64-setup.exe` to install it. `installer/Winlight.iss` is only the script the setup file is built from. Compiling it in the Inno Setup editor packages the last published build, which may be out of date.
 
 ## Development
 
