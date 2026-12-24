@@ -136,15 +136,10 @@ public sealed partial class WinlightApp : IDisposable
 
     public void Press(VirtualKey key)
     {
-        var thread = GetWindowThreadProcessId(Window, out _);
-        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
-        if (!GetGUIThreadInfo(thread, ref info) || info.Focus == IntPtr.Zero)
-        {
-            Assert.Fail(Describe("The search box does not have the keyboard focus."));
-        }
-
-        PostMessage(info.Focus, WmKeyDown, (nint)key, 1);
-        PostMessage(info.Focus, WmKeyUp, (nint)key, unchecked((nint)0xC0000001));
+        // Winlight is on screen a moment before it takes the keyboard, and until then the outer window may have the focus.
+        var focus = WaitFor("Winlight to take the keyboard focus", GetFocusedWindow, window => window != IntPtr.Zero && window != Window);
+        PostMessage(focus, WmKeyDown, (nint)key, 1);
+        PostMessage(focus, WmKeyUp, (nint)key, unchecked((nint)0xC0000001));
     }
 
     /// <summary>Does what Windows does when the hotkey is pressed.</summary>
@@ -252,6 +247,15 @@ public sealed partial class WinlightApp : IDisposable
         using var index = new IndexManager(Path.Combine(DataFolder(Environment.SpecialFolder.LocalApplicationData), "index.db"));
         index.Initialize();
         await index.InsertOrUpdateAsync(items);
+
+        // Opened items rank higher, up to a limit. Starting everything at that limit keeps the order the same whatever a test opens.
+        foreach (var item in items)
+        {
+            for (var use = 0; use < 12; use++)
+            {
+                await index.IncrementUsageCountAsync(item.Id);
+            }
+        }
     }
 
     private void SaveSettings()
@@ -273,6 +277,12 @@ public sealed partial class WinlightApp : IDisposable
         var process = Process.Start(startInfo)!;
         AssignProcessToJobObject(KillOnExitJob.Value, process.Handle);
         return process;
+    }
+
+    private IntPtr GetFocusedWindow()
+    {
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        return GetGUIThreadInfo(GetWindowThreadProcessId(Window, out _), ref info) ? info.Focus : IntPtr.Zero;
     }
 
     private IntPtr FindWindow()
