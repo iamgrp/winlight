@@ -35,33 +35,35 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{group}\Winlight"; Filename: "{app}\Winlight.exe"
 Name: "{group}\Uninstall Winlight"; Filename: "{uninstallexe}"
-Name: "{group}\Remove Winlight user data"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-WinlightUserData.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\Winlight.exe"
 Name: "{autodesktop}\Winlight"; Filename: "{app}\Winlight.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Winlight.exe"; Description: "Launch Winlight"; Flags: nowait postinstall skipifsilent
 
-[UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-WinlightUserData.ps1"" -StartupOnly -Force"; Flags: runhidden; RunOnceId: "RemoveWinlightStartupEntry"
-
 [Code]
-function InitializeUninstall(): Boolean;
+// Runs after the user has confirmed the uninstall, and before any file is removed.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
+  Options: String;
   ResultCode: Integer;
 begin
-  Result := True;
+  if CurUninstallStep <> usUninstall then
+    Exit;
 
-  if MsgBox('Do you also want to remove Winlight user data for this Windows user?' + #13#10#13#10 +
+  Options := '-Force -KeepUserData';
+  if not UninstallSilent and
+    (MsgBox('Do you also want to remove Winlight user data for this Windows user?' + #13#10#13#10 +
     'This deletes settings, logs, and the local search index from %LOCALAPPDATA%\Winlight and %APPDATA%\Winlight.' + #13#10#13#10 +
     'It does not delete any files you indexed.',
-    mbConfirmation, MB_YESNO) = IDYES then
-  begin
-    Exec(
-      ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\Remove-WinlightUserData.ps1') + '" -Force',
-      ExpandConstant('{app}'),
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode);
-  end;
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
+    Options := '-Force';
+
+  // Also closes Winlight, whose files could not be removed while it runs, and turns off "Run at startup".
+  Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\Remove-WinlightUserData.ps1') + '" ' + Options,
+    ExpandConstant('{app}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode);
 end;

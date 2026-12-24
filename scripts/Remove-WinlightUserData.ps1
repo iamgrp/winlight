@@ -1,7 +1,7 @@
 param(
     [switch]$Force,
     [switch]$SkipProcessStop,
-    [switch]$StartupOnly,
+    [switch]$KeepUserData,
     [switch]$WhatIf
 )
 
@@ -56,6 +56,8 @@ function Stop-WinlightProcess {
         }
 
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        # Its files stay locked until it has really closed.
+        Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
         Write-Action "Stopped Winlight process $($process.Id)."
     }
 }
@@ -79,7 +81,9 @@ function Remove-DataFolders {
 Write-Action "Winlight cleanup"
 Write-Action ""
 
-if ($StartupOnly) {
+# Used by the uninstaller when the user keeps their data.
+if ($KeepUserData) {
+    Stop-WinlightProcess
     Remove-StartupEntry
     exit 0
 }
