@@ -4,6 +4,8 @@ A Spotlight-style launcher for Windows. Press `Alt+Space`, type a few letters, h
 
 It finds apps, files and folders by name. Everything runs on your PC and nothing gets sent anywhere.
 
+![Winlight showing apps and files that match "ca"](.github/screenshot.png)
+
 ## Using it
 
 | Key | What it does |
