@@ -1,5 +1,5 @@
 #define MyAppName "Winlight"
-#define MyAppPublisher "Winlight Contributors"
+#define MyAppPublisher "grp"
 #ifndef MyAppVersion
 #define MyAppVersion "dev"
 #endif
