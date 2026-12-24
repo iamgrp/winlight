@@ -1,50 +1,75 @@
 # Winlight
 
-Winlight is a lightweight Windows launcher and local search overlay inspired by Spotlight. Press `Alt+Space`, type, and open matching apps, files, folders, images, or videos from a local index.
+A Spotlight-style launcher for Windows. Press `Alt+Space`, type a few letters, hit `Enter`.
 
-## Features
+It finds apps, files and folders by name. Everything runs on your PC and nothing gets sent anywhere.
 
-- Global `Alt+Space` launcher window.
-- Local app indexing from Start Menu shortcuts and Microsoft Store apps.
-- Local file and folder indexing for common user folders, or for all fixed drives if you turn that on.
-- File classification for common images, videos, audio, documents, archives, executables, code files, and unknown files.
-- The icon Windows shows for each result, and a preview of what `Enter` opens.
-- Result filters for apps, files and folders, images, and videos. Press `Tab` to switch between them.
-- Right-click menu to open a result, show it in its folder (`Ctrl+Enter`), or copy its path (`Ctrl+C`).
-- Configurable launcher hotkey from preset global shortcuts.
-- Ranking based on exact matches, prefixes, acronyms, recency, and usage.
-- Tray icon that opens Winlight with a click, with a menu for startup, indexing, index rebuilds, and logs.
+## Using it
 
-## Privacy
+| Key | What it does |
+| --- | --- |
+| `Alt+Space` | Open Winlight |
+| `Up` / `Down` | Move through the results |
+| `Enter` | Open the selected result |
+| `Ctrl+Enter` | Show it in its folder |
+| `Ctrl+C` | Copy its path |
+| `Tab` | Switch between all results, apps, files and folders, images, and videos |
+| `Esc` | Close |
 
-Winlight does not index file contents and does not send search data over the network.
+You can also right-click a result, or click the round buttons instead of pressing `Tab`.
 
-The app stores local data in these locations:
+Initials work too, so `vsc` finds Visual Studio Code. Things you open often move up the list.
 
-- Index database, including when and how often you opened each item from Winlight: `%LOCALAPPDATA%\Winlight\index.db`
-- Settings: `%APPDATA%\Winlight\config.json`
-- Logs: `%APPDATA%\Winlight\Logs`
+Winlight sits in the system tray. Click the icon to open it, or right-click for the settings. That's where you pick a different shortcut if something else already uses `Alt+Space`, make it run at startup, or rebuild the index.
 
-On first launch, Winlight asks whether to start local indexing. If enabled, file indexing uses common user folders by default: Desktop, Documents, Downloads, Pictures, Videos, and Music. To index every fixed drive instead, turn on `Index all drives` in the tray settings menu. Hidden and system folders, `AppData`, `node_modules` and version control folders are never indexed. Run at startup is opt-in.
+## Install
 
-Published builds include `Remove-WinlightUserData.ps1` for users who want a full reset. The script removes the Winlight startup entry, closes Winlight if it is running, and deletes `%LOCALAPPDATA%\Winlight` plus `%APPDATA%\Winlight`. It does not delete files that were indexed.
+You need Windows 10 (version 1809) or later. Everything else is included.
 
-## Requirements
+Downloads are on the [releases page](https://github.com/iamgrp/winlight/releases). Get the file ending in `setup.exe` unless you have a reason not to. If you'd rather not install anything, or your PC isn't x64, there are zips for x64, x86 and ARM64. The ARM64 one hasn't been tested on a real device yet.
 
-To run a release:
+The files aren't signed, so Windows will probably warn you the first time. Each one comes with a `.sha256` file if you want to check your download.
 
-- Windows 10 version 1809 or later. Releases include .NET and the Windows App Runtime.
+### Setup
 
-To build from source:
+Run it and follow the steps. It doesn't need admin rights.
 
-- .NET SDK `10.0.201` or later in the .NET 10 line.
-- Visual Studio with .NET 10 support or the .NET CLI on Windows.
+To update, exit Winlight from the tray and run the new setup file.
 
-The repository includes `global.json` to pin the SDK feature band while allowing newer compatible .NET 10 SDKs.
+To uninstall, search for "Uninstall Winlight" in the Start menu, or remove it from the installed apps list in Windows Settings. It asks whether you want to delete your settings and search index as well.
 
-## Build
+### Zip
 
-From the repository root:
+Extract it anywhere and run `Winlight.exe`.
+
+To update, exit Winlight from the tray and extract the new zip over the old folder.
+
+To uninstall:
+
+1. Turn off "Run at startup" in the tray settings if you had it on.
+2. Exit Winlight from the tray.
+3. To delete your settings and search index too, right-click `Remove-WinlightUserData.ps1` in the Winlight folder and choose "Run with PowerShell".
+4. Delete the folder.
+
+## What it indexes
+
+The first time you run it, Winlight asks before it indexes anything. If you say yes, it looks at:
+
+- apps in the Start menu, including Microsoft Store apps
+- files and folders in Desktop, Documents, Downloads, Pictures, Videos and Music
+
+It only stores names, locations and dates. It never reads what's inside your files.
+
+"Index all drives" in the tray settings covers every fixed drive on your PC, but not USB sticks or network drives. Hidden folders, `AppData`, `node_modules`, `.git` folders, `Windows` and `Program Files` are always skipped.
+
+Winlight keeps its data here:
+
+- `%LOCALAPPDATA%\Winlight`: the search index, plus how often and when you last opened things
+- `%APPDATA%\Winlight`: settings and logs
+
+## Build it yourself
+
+You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.201 or newer.
 
 ```powershell
 dotnet restore Winlight.sln
@@ -52,78 +77,24 @@ dotnet build Winlight.sln -c Release --no-restore
 dotnet test Winlight.sln -c Release --no-restore --no-build
 ```
 
-To publish an x64 self-contained folder:
-
-```powershell
-dotnet publish Winlight/Winlight.csproj -c Release -r win-x64 -p:Platform=x64
-```
-
-The published app is written to:
-
-```text
-Winlight/bin/Release/net10.0-windows10.0.26100.0/win-x64/publish/
-```
-
-To create portable zip artifacts for supported architectures:
-
-```powershell
-./scripts/package-release.ps1 -Version dev
-```
-
-Artifacts and SHA-256 checksums are written to `artifacts/release/`.
-
-To also create the unsigned x64 setup executable, install Inno Setup 6 and run:
+To make the zips and the setup file, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
 
 ```powershell
 ./scripts/package-release.ps1 -Version dev -BuildInstaller
 ```
 
-### Portable Releases
+They end up in `artifacts/release`. Leave out `-BuildInstaller` if you only want the zips.
 
-Portable zip releases do not install system services or write machine-wide files.
+Don't build the setup file by opening `installer/Winlight.iss` in Inno Setup. That packs whatever was published last, which can be an old version.
 
-Winlight portable releases are currently unsigned. Windows SmartScreen may warn on first launch. SHA-256 checksums are published with release artifacts, and users who prefer full verification can build from source.
+There are also tests that open the real app and check how it looks and behaves. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run them.
 
-For non-technical users, prefer the `Winlight-<version>-win-x64-setup.exe` artifact when available. It installs per-user, creates Start Menu entries, and adds an uninstaller entry without requiring administrator privileges.
+## Not there yet
 
-The setup executable is also currently unsigned, so Windows SmartScreen may still warn on first launch. During uninstall, setup users are asked whether to remove Winlight user data. Choosing yes deletes settings, logs, and the local search index for the current Windows user.
+- Signed downloads
+- Filters for music, documents, archives and code (they do show up in normal search)
+- Languages other than English
 
-Install:
+## License
 
-1. Download the zip for your architecture.
-2. Verify the `.sha256` checksum if desired.
-3. Extract the zip to a folder you control.
-4. Run `Winlight.exe`.
-
-Update:
-
-1. Exit Winlight from the tray menu.
-2. Extract the new zip over the old folder, or extract to a new folder.
-3. Run `Winlight.exe` again.
-
-Uninstall:
-
-1. Turn off `Run at startup` from the tray settings menu if it was enabled.
-2. Exit Winlight.
-3. Delete the extracted app folder.
-4. To remove settings, logs, and the local search index, run `Remove-WinlightUserData.ps1` before deleting the extracted app folder, or manually delete `%LOCALAPPDATA%\Winlight` and `%APPDATA%\Winlight`.
-
-## Development
-
-Useful commands:
-
-```powershell
-dotnet build Winlight.sln -c Debug
-dotnet test Winlight.sln -c Debug --no-restore
-dotnet test Winlight.UiTests   # opens the app; see CONTRIBUTING.md
-dotnet list Winlight.sln package --vulnerable --include-transitive
-```
-
-Use `-p:Platform=x64`, `-p:Platform=x86`, or `-p:Platform=ARM64` when you need to force a specific architecture.
-
-## Current Limitations
-
-- Public release artifacts are unsigned.
-- Dedicated filters for audio, documents, archives, executables, and code are not implemented yet.
-- Portable zip and unsigned x64 setup artifacts are supported. Signed installer/MSIX packages are not implemented yet.
-- Localization resources are not implemented yet.
+[MIT](LICENSE)
