@@ -66,6 +66,9 @@ _ReSharper*/
 Generated Files/
 *_wpftmp.csproj
 
+# What the layout tests found when it differs from the approved layout
+*.received.txt
+
 # Project notes kept on this PC only
 /CHANGELOG.md
 /ROADMAP.md

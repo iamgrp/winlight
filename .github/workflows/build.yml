@@ -7,6 +7,29 @@ on:
   pull_request:
 
 jobs:
+  ui-tests:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test the user interface
+        run: dotnet test Winlight.UiTests -c Release
+
+      - name: Keep layouts that differ from the approved ones
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: received-layouts
+          path: Winlight.UiTests/ApprovedLayouts/*.received.txt
+          if-no-files-found: ignore
+
   build:
     runs-on: windows-latest
 
@@ -31,6 +54,8 @@ jobs:
       - name: Audit packages
         shell: pwsh
         run: |
+          # The solution leaves the UI tests out of its restore, and the audit needs their packages too.
+          dotnet restore Winlight.UiTests
           # The command exits with 0 even when it finds vulnerable packages.
           $report = dotnet list Winlight.sln package --vulnerable --include-transitive | Out-String
           Write-Host $report

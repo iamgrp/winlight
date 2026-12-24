@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Winlight", "Winlight\Winlig
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Winlight.Tests", "Winlight.Tests\Winlight.Tests.csproj", "{F5029047-9469-4107-8281-788B2DCDE66D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Winlight.UiTests", "Winlight.UiTests\Winlight.UiTests.csproj", "{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,12 @@ Global
 		{F5029047-9469-4107-8281-788B2DCDE66D}.Release|x64.Build.0 = Release|x64
 		{F5029047-9469-4107-8281-788B2DCDE66D}.Release|x86.ActiveCfg = Release|x64
 		{F5029047-9469-4107-8281-788B2DCDE66D}.Release|x86.Build.0 = Release|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Debug|Any CPU.ActiveCfg = Debug|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Debug|x86.ActiveCfg = Debug|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Release|Any CPU.ActiveCfg = Release|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Release|x64.ActiveCfg = Release|x64
+		{6E0B7C52-3A5D-4B0E-9C57-1D7C2B0F6A41}.Release|x86.ActiveCfg = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

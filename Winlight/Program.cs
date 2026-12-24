@@ -19,7 +19,7 @@ internal static class Program
     {
         // Windows only lets the program the user just started take focus, so pass that right to the running instance.
         AllowSetForegroundWindow(AnyProcess);
-        using var instance = SingleInstanceGuard.TryAcquire();
+        using var instance = SingleInstanceGuard.TryAcquire(AppDataPaths.FolderName);
         if (instance == null)
         {
             return;

@@ -18,7 +18,7 @@ internal sealed class SingleInstanceGuard : IDisposable
     /// <summary>
     /// Returns null, after signalling the running instance, when there already is one.
     /// </summary>
-    public static SingleInstanceGuard? TryAcquire(string name = "Winlight")
+    public static SingleInstanceGuard? TryAcquire(string name)
     {
         // The event comes first, so a request made while the first instance is still starting is kept until it listens.
         var showRequested = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{name}.ShowRequested");
