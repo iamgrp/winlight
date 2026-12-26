@@ -1,9 +1,12 @@
+using Microsoft.Win32;
 using Winlight.Settings;
 
 namespace Winlight.Services;
 
 public static class DiscoveryRoots
 {
+    private const string OneDriveAccountsKey = @"Software\Microsoft\OneDrive\Accounts";
+
     public static IReadOnlyList<string> GetDefaultRoots()
     {
         var roots = new List<string>();
@@ -110,6 +113,26 @@ public static class DiscoveryRoots
 
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         roots.Add(Path.Combine(userProfile, "Downloads"));
+        using var accounts = Registry.CurrentUser.OpenSubKey(OneDriveAccountsKey);
+        roots.AddRange(GetOneDriveFolders(accounts));
+    }
+
+    /// <summary>
+    /// Returns the folder of each OneDrive account. Someone can have a personal one and one for work.
+    /// </summary>
+    internal static IReadOnlyList<string> GetOneDriveFolders(RegistryKey? accounts)
+    {
+        var folders = new List<string>();
+        foreach (var name in accounts?.GetSubKeyNames() ?? [])
+        {
+            using var account = accounts!.OpenSubKey(name);
+            if (account?.GetValue("UserFolder") is string folder && Path.IsPathFullyQualified(folder))
+            {
+                folders.Add(folder);
+            }
+        }
+
+        return folders;
     }
 
     private static void AddKnownFolder(List<string> roots, Environment.SpecialFolder specialFolder)

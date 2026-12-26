@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Winlight.Services;
 using Winlight.Settings;
 using Xunit;
@@ -34,6 +35,35 @@ public sealed class DiscoveryRootsTests
         var roots = DiscoveryRoots.GetConfiguredRoots(new WinlightSettings());
 
         Assert.Equal(DiscoveryRoots.GetDefaultRoots().Order(), roots.Order());
+    }
+
+    [Fact]
+    public void OneDriveFolders_AreReadForEveryAccount()
+    {
+        var keyName = @"Software\Winlight.Tests\" + Guid.NewGuid().ToString("N");
+        using var accounts = Registry.CurrentUser.CreateSubKey(keyName);
+        try
+        {
+            SetFolder("Personal", @"C:\Users\Alex\OneDrive");
+            SetFolder("Business1", @"D:\OneDrive - Contoso");
+            SetFolder("NotSignedIn", folder: null);
+
+            Assert.Equal([@"C:\Users\Alex\OneDrive", @"D:\OneDrive - Contoso"], DiscoveryRoots.GetOneDriveFolders(accounts).Order());
+            Assert.Empty(DiscoveryRoots.GetOneDriveFolders(accounts: null));
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(keyName);
+        }
+
+        void SetFolder(string account, string? folder)
+        {
+            using var key = accounts.CreateSubKey(account);
+            if (folder != null)
+            {
+                key.SetValue("UserFolder", folder);
+            }
+        }
     }
 
     [Fact]

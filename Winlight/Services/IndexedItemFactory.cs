@@ -109,7 +109,7 @@ public static class IndexedItemFactory
             return new SearchResult
             {
                 Id = path,
-                Title = Path.GetFileNameWithoutExtension(path),
+                Title = ShellDisplayName.Read(path) ?? Path.GetFileNameWithoutExtension(path),
                 Subtitle = subtitle,
                 Path = path,
                 TypeHint = TypeHints.App,
@@ -139,6 +139,21 @@ public static class IndexedItemFactory
             TypeHint = TypeHints.App
         };
     }
+
+    /// <summary>
+    /// Creates an app that is opened by its program file. The file itself can be indexed too, so the app needs its own id.
+    /// </summary>
+    public static SearchResult CreateInstalledProgram(string name, string path)
+        => new()
+        {
+            Id = "app:" + path,
+            Title = name,
+            Path = path,
+            TypeHint = TypeHints.App,
+            Extension = Path.GetExtension(path),
+            ParentPath = Path.GetDirectoryName(path) ?? string.Empty,
+            LastModified = GetLastModified(path)
+        };
 
     private static string GetTypeHint(string extension)
         => ExtensionTypeHints.GetValueOrDefault(extension, TypeHints.File);

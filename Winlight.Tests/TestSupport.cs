@@ -248,3 +248,8 @@ internal sealed class FakeStoreAppCatalog(params StoreApp[] apps) : IStoreAppCat
 
     public IReadOnlyList<StoreApp>? GetApps() => Apps;
 }
+
+internal sealed class FakeInstalledProgramCatalog(params InstalledProgram[] programs) : IInstalledProgramCatalog
+{
+    public IReadOnlyList<InstalledProgram>? GetPrograms() => programs;
+}

@@ -50,6 +50,10 @@ jobs:
           draft: false
           prerelease: true
           body: |
-            Winlight portable builds are currently unsigned. Windows SmartScreen may warn on first launch.
-            If you prefer, you can build the app from source using the documented .NET commands.
-            SHA-256 checksums are provided for the portable zip artifacts.
+            Winlight is a Spotlight-like launcher for Windows. Press `Alt+Space` and start typing.
+
+            **Most people should download `Winlight-${{ github.ref_name }}-win-x64-setup.exe`** and run it. It works on Intel and AMD PCs and doesn't need admin rights.
+
+            The files aren't signed, so Windows will probably warn you the first time. If it does, click "More info", then "Run anyway".
+
+            The zips are for people who don't want to install anything, or whose PC isn't x64. The ARM64 one hasn't been tested on a real device yet. Each download has a `.sha256` file if you want to check it.

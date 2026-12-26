@@ -10,10 +10,12 @@ public sealed record AppScanResult(IReadOnlyList<SearchResult> Apps, bool IsComp
 public sealed class AppIndexer(
     IStoreAppCatalog? storeAppCatalog = null,
     IReadOnlyList<string>? shortcutFolders = null,
-    Func<string, ShortcutTarget?>? readShortcutTarget = null)
+    Func<string, ShortcutTarget?>? readShortcutTarget = null,
+    IInstalledProgramCatalog? installedProgramCatalog = null)
 {
     private readonly IStoreAppCatalog _storeAppCatalog = storeAppCatalog ?? new ShellStoreAppCatalog();
     private readonly Func<string, ShortcutTarget?> _readShortcutTarget = readShortcutTarget ?? ShortcutTargetReader.Read;
+    private readonly IInstalledProgramCatalog _installedProgramCatalog = installedProgramCatalog ?? new RegistryInstalledProgramCatalog();
 
     public IReadOnlyList<string> ShortcutFolders { get; } = shortcutFolders ??
     [
@@ -29,32 +31,50 @@ public sealed class AppIndexer(
             FindShortcuts(folder, shortcuts);
         }
 
+        var targets = shortcuts.ToDictionary(path => path, path => _readShortcutTarget(path) ?? new ShortcutTarget(path, string.Empty));
         var apps = new List<SearchResult>();
         var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var sameName in shortcuts.GroupBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase))
         {
-            AddShortcuts(sameName.ToList(), apps, duplicates);
+            AddShortcuts(sameName.ToList(), targets, apps, duplicates);
         }
 
+        var knownTitles = apps.Select(app => app.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var storeApps = _storeAppCatalog.GetApps();
-        if (storeApps != null)
+        foreach (var app in storeApps ?? [])
         {
-            var knownTitles = apps.Select(app => app.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            apps.AddRange(storeApps
-                .Where(app => !knownTitles.Contains(app.Name))
-                .Select(app => IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId)));
+            if (knownTitles.Add(app.Name))
+            {
+                apps.Add(IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId));
+            }
         }
 
-        return new AppScanResult(apps, IsComplete: storeApps != null, duplicates);
+        var knownPrograms = targets.Values.Select(target => target.Path)
+            .Concat((storeApps ?? []).Select(app => app.TargetPath ?? string.Empty))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var installedPrograms = _installedProgramCatalog.GetPrograms();
+        foreach (var program in installedPrograms ?? [])
+        {
+            if (!knownPrograms.Contains(program.Path) && knownTitles.Add(program.Name))
+            {
+                apps.Add(IndexedItemFactory.CreateInstalledProgram(program.Name, program.Path));
+            }
+        }
+
+        return new AppScanResult(apps, IsComplete: storeApps != null && installedPrograms != null, duplicates);
     }
 
     /// <summary>
     /// Installers often add an app to the Start menu twice, for example directly and in a folder. Keeps one shortcut per
     /// program, and shows the folder when shortcuts with the same name open different things.
     /// </summary>
-    private void AddShortcuts(IReadOnlyList<string> sameName, List<SearchResult> apps, HashSet<string> duplicates)
+    private void AddShortcuts(
+        IReadOnlyList<string> sameName,
+        IReadOnlyDictionary<string, ShortcutTarget> targets,
+        List<SearchResult> apps,
+        HashSet<string> duplicates)
     {
-        var kept = sameName.Count == 1 ? sameName : RemoveDuplicates(sameName);
+        var kept = sameName.Count == 1 ? sameName : RemoveDuplicates(sameName, targets);
         duplicates.UnionWith(sameName.Except(kept));
         foreach (var path in kept)
         {
@@ -66,7 +86,7 @@ public sealed class AppIndexer(
         }
     }
 
-    private List<string> RemoveDuplicates(IReadOnlyList<string> sameName)
+    private static List<string> RemoveDuplicates(IReadOnlyList<string> sameName, IReadOnlyDictionary<string, ShortcutTarget> targets)
     {
         // Shortcuts in the Startup folder may open the app hidden, so they only count when there is no other.
         var candidates = sameName.Where(path => !IsInStartupFolder(path)).ToList();
@@ -77,7 +97,7 @@ public sealed class AppIndexer(
 
         return candidates
             .OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
-            .Select(path => (Path: path, Target: _readShortcutTarget(path) ?? new ShortcutTarget(path, string.Empty)))
+            .Select(path => (Path: path, Target: targets[path]))
             .GroupBy(shortcut => shortcut.Target.Path, StringComparer.OrdinalIgnoreCase)
             .SelectMany(sameProgram =>
             {

@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
         {
-            Text = "Winlight indexes the names of your apps and of the files in your Desktop, Documents, Downloads, Pictures, Videos and Music folders. The index stays on this PC.",
+            Text = "Winlight indexes the names of your apps and of the files in your Desktop, Documents, Downloads, Pictures, Videos, Music and OneDrive folders. The index stays on this PC.",
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(new TextBlock
