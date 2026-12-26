@@ -17,7 +17,8 @@ public sealed class IndexingCoordinatorTests
         await index.InsertOrUpdateAsync(
         [
             IndexedItemFactory.Create(outside)!,
-            IndexedItemFactory.CreateStoreApp("Uninstalled Alpha", "Gone!App")
+            IndexedItemFactory.CreateStoreApp("Uninstalled Alpha", "Gone!App"),
+            IndexedItemFactory.CreateInstalledProgram("Unregistered Alpha", Environment.ProcessPath!)
         ]);
         using var coordinator = CreateCoordinator(index, root, new FakeStoreAppCatalog(new StoreApp("Calculator Alpha", "Calculator!App")));
 
@@ -77,7 +78,10 @@ public sealed class IndexingCoordinatorTests
         string? shortcutFolder = null)
         => new(
             index,
-            new AppIndexer(storeApps, [shortcutFolder ?? TestFactory.CreateTempDirectory()]),
+            new AppIndexer(
+                storeApps,
+                [shortcutFolder ?? TestFactory.CreateTempDirectory()],
+                installedProgramCatalog: new FakeInstalledProgramCatalog()),
             new FileIndexer(roots: [root]));
 
     [Fact]
@@ -86,7 +90,9 @@ public sealed class IndexingCoordinatorTests
         using var index = TestFactory.CreateIndex();
         var settings = new InMemorySettingsStore(new WinlightSettings());
         using var coordinator = new IndexingCoordinator(
-            index, new AppIndexer(new FakeStoreAppCatalog(), []), new FileIndexer(settings, [TestFactory.CreateTempDirectory()]));
+            index,
+            new AppIndexer(new FakeStoreAppCatalog(), [], installedProgramCatalog: new FakeInstalledProgramCatalog()),
+            new FileIndexer(settings, [TestFactory.CreateTempDirectory()]));
         var states = new List<bool>();
         coordinator.IsBusyChanged += () => states.Add(coordinator.IsBusy);
 
@@ -105,7 +111,7 @@ public sealed class IndexingCoordinatorTests
         var duplicate = Path.Combine(folder, "Anki", "Anki.lnk");
         await File.WriteAllTextAsync(duplicate, string.Empty);
         await index.InsertOrUpdateAsync([IndexedItemFactory.CreateAppShortcut(duplicate)!]);
-        var apps = new AppIndexer(new FakeStoreAppCatalog(), [folder], _ => new ShortcutTarget("anki.exe", string.Empty));
+        var apps = new AppIndexer(new FakeStoreAppCatalog(), [folder], _ => new ShortcutTarget("anki.exe", string.Empty), new FakeInstalledProgramCatalog());
         using var coordinator = new IndexingCoordinator(
             index, apps, new FileIndexer(new InMemorySettingsStore(new WinlightSettings()), [TestFactory.CreateTempDirectory()]));
 

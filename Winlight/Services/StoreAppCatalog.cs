@@ -3,7 +3,8 @@ using Serilog;
 
 namespace Winlight.Services;
 
-public sealed record StoreApp(string Name, string AppUserModelId);
+/// <param name="TargetPath">The program it opens. Null for packaged apps.</param>
+public sealed record StoreApp(string Name, string AppUserModelId, string? TargetPath = null);
 
 public interface IStoreAppCatalog
 {
@@ -12,7 +13,8 @@ public interface IStoreAppCatalog
 }
 
 /// <summary>
-/// Lists packaged apps such as Calculator, which have no Start Menu shortcut, from the shell's Applications folder.
+/// Lists every app in the Start menu from the shell's Applications folder. That includes packaged apps such as Calculator,
+/// and desktop apps such as Docker Desktop, that have no shortcut in the Start Menu folders.
 /// </summary>
 public sealed class ShellStoreAppCatalog : IStoreAppCatalog
 {
@@ -65,10 +67,22 @@ public sealed class ShellStoreAppCatalog : IStoreAppCatalog
                 string? name = item.Name;
                 string? id = item.Path;
 
-                // Only packaged apps have ids of the form "PackageFamily!App"; the rest already have shortcuts.
-                if (!string.IsNullOrWhiteSpace(name) && id?.Contains('!') == true)
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id))
+                {
+                    continue;
+                }
+
+                // Only packaged apps have ids of the form "PackageFamily!App".
+                if (id.Contains('!'))
                 {
                     apps.Add(new StoreApp(name, id));
+                    continue;
+                }
+
+                string? target = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+                if (!IsWebLink(id) && !IsWebLink(target))
+                {
+                    apps.Add(new StoreApp(name, id, target?.Trim('"')));
                 }
             }
 
@@ -79,4 +93,7 @@ public sealed class ShellStoreAppCatalog : IStoreAppCatalog
             Marshal.FinalReleaseComObject(shell);
         }
     }
+
+    // Installers also add links to their website or manual.
+    private static bool IsWebLink(string? target) => target?.Contains("://", StringComparison.Ordinal) == true;
 }

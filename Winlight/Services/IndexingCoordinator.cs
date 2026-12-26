@@ -235,9 +235,9 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             : policy.ShouldIndex(item.Path);
 
     private static bool ShouldKeepUnseenApp(SearchResult item, AppScanResult apps)
-        => item.Path.StartsWith(IndexedItemFactory.StoreAppPathPrefix, StringComparison.OrdinalIgnoreCase)
-            ? !apps.IsComplete
-            : !apps.DuplicatePaths.Contains(item.Path) && File.Exists(item.Path);
+        => item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+            ? !apps.DuplicatePaths.Contains(item.Path) && File.Exists(item.Path)
+            : !apps.IsComplete;
 
     private async Task RunPeriodicIndexingAsync(CancellationToken token)
     {

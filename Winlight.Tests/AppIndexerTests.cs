@@ -12,7 +12,7 @@ public sealed class AppIndexerTests
         await File.WriteAllTextAsync(Path.Combine(folder, "Terminal.lnk"), string.Empty);
         var catalog = new FakeStoreAppCatalog(new StoreApp("Terminal", "Terminal!App"), new StoreApp("Calculator", "Calculator!App"));
 
-        var result = new AppIndexer(catalog, [folder]).GetApps();
+        var result = new AppIndexer(catalog, [folder], installedProgramCatalog: new FakeInstalledProgramCatalog()).GetApps();
 
         Assert.True(result.IsComplete);
         Assert.Equal(["Calculator", "Terminal"], result.Apps.Select(app => app.Title).Order());
@@ -70,7 +70,7 @@ public sealed class AppIndexerTests
     }
 
     private static AppScanResult Scan(string folder, Func<string, ShortcutTarget?> readTarget)
-        => new AppIndexer(new FakeStoreAppCatalog(), [folder], readTarget).GetApps();
+        => new AppIndexer(new FakeStoreAppCatalog(), [folder], readTarget, new FakeInstalledProgramCatalog()).GetApps();
 
     private static string CreateShortcuts(params string[] relativePaths)
     {
@@ -85,11 +85,56 @@ public sealed class AppIndexerTests
     }
 
     [Fact]
-    public void ShellStoreAppCatalog_ListsPackagedApps()
+    public void GetApps_AddsProgramsThatNothingElseOpens()
+    {
+        var folder = CreateShortcuts("Editor.lnk");
+        var startMenu = new FakeStoreAppCatalog(new StoreApp("Docker Desktop", "Docker.Settings", @"C:\Docker\Docker Desktop.exe"));
+        var installed = new FakeInstalledProgramCatalog(
+            new InstalledProgram("Text Editor", @"C:\Editor\editor.exe"),
+            new InstalledProgram("Docker", @"c:\docker\docker desktop.exe"),
+            new InstalledProgram("Visual Studio Code", @"C:\VS Code\Code.exe"));
+
+        var result = new AppIndexer(startMenu, [folder], _ => new ShortcutTarget(@"C:\Editor\Editor.exe", string.Empty), installed).GetApps();
+
+        Assert.Equal(["Docker Desktop", "Editor", "Visual Studio Code"], result.Apps.Select(app => app.Title).Order());
+        Assert.Equal(@"C:\VS Code\Code.exe", result.Apps.Single(app => app.Title == "Visual Studio Code").Path);
+    }
+
+    [Fact]
+    public void InstalledProgram_AcceptsOnlyAppsWithAWindow()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var app = Path.Combine(windows, "regedit.exe");
+        var console = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var uninstaller = Path.Combine(TestFactory.CreateTempDirectory(), "unins000.exe");
+        File.Copy(app, uninstaller);
+        var cached = Path.Combine(TestFactory.CreateTempDirectory(), "Package Cache", "runtime.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
+        File.Copy(app, cached);
+
+        Assert.Equal(app, Create($"\"{app}\",0", windows)?.Path, ignoreCase: true);
+        Assert.Equal(app, Create(app, installLocation: null)?.Path, ignoreCase: true);
+        Assert.Null(Create(app, TestFactory.CreateTempDirectory()));
+        Assert.Null(Create(console, installLocation: null));
+        Assert.Null(Create(uninstaller, installLocation: null));
+        Assert.Null(Create(cached, installLocation: null));
+        Assert.Null(Create(app + ".missing.exe", installLocation: null));
+        Assert.Null(Create(@"C:\App\app.ico", installLocation: null));
+
+        static InstalledProgram? Create(string displayIcon, string? installLocation)
+            => RegistryInstalledProgramCatalog.Create("Some App 1.0", displayIcon, installLocation);
+    }
+
+    [Fact]
+    public void RegistryInstalledProgramCatalog_ListsPrograms()
+        => Assert.NotNull(new RegistryInstalledProgramCatalog().GetPrograms());
+
+    [Fact]
+    public void ShellStoreAppCatalog_ListsAppsWithoutWebLinks()
     {
         var apps = new ShellStoreAppCatalog().GetApps();
 
         Assert.NotNull(apps);
-        Assert.All(apps, app => Assert.Contains('!', app.AppUserModelId));
+        Assert.DoesNotContain(apps, app => app.AppUserModelId.Contains("://"));
     }
 }
