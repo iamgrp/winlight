@@ -44,7 +44,7 @@ To uninstall, search for "Uninstall Winlight" in the Start menu, or remove it fr
 
 Extract it anywhere and run `Winlight.exe`.
 
-To update, exit Winlight from the tray and extract the new zip over the old folder.
+To update, exit Winlight from the tray, delete the old folder and extract the new zip. Your settings and index are stored elsewhere, so you keep them.
 
 To uninstall:
 

@@ -52,6 +52,21 @@ public sealed class SearchRankerTests
         Assert.Equal(0, score);
     }
 
+    [Theory]
+    [InlineData("dfrgui", true)]
+    [InlineData("programs", false)]
+    public void Score_App_IsFoundByItsFileNameButNotItsFolder(string query, bool isFound)
+    {
+        var app = new SearchResult
+        {
+            Title = "Defragment and Optimize Drives",
+            Path = @"C:\Start Menu\Programs\dfrgui.lnk",
+            TypeHint = TypeHints.App
+        };
+
+        Assert.Equal(isFound, SearchRanker.Score(app, query, query, [query]) > 0);
+    }
+
     [Fact]
     public void Score_OftenUsedItemThatDoesNotMatch_ReturnsZero()
     {

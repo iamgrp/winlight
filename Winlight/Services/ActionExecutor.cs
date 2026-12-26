@@ -29,6 +29,11 @@ public sealed class ActionExecutor : ISearchResultActionService
             FileName = result.Path,
             UseShellExecute = true
         };
+        if (result.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            // Programs may look for their files in the current folder, which would otherwise be Winlight's.
+            processStartInfo.WorkingDirectory = Path.GetDirectoryName(result.Path);
+        }
 
         try
         {

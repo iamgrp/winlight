@@ -159,6 +159,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
                     }
                 },
                 token).ConfigureAwait(false);
+            ReleaseUnusedMemory();
         }
         catch (OperationCanceledException)
         {
@@ -172,6 +173,18 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
         {
             _indexingSemaphore.Release();
         }
+    }
+
+    /// <summary>
+    /// Returns what a scan used to Windows. .NET would otherwise keep about 10 MB for as long as Winlight waits in the tray.
+    /// </summary>
+    private static void ReleaseUnusedMemory()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+        // Shell objects free their own memory only once they are finalized.
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     private BusyScope BeginWork() => new(this);
@@ -235,7 +248,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             : policy.ShouldIndex(item.Path);
 
     private static bool ShouldKeepUnseenApp(SearchResult item, AppScanResult apps)
-        => item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+        => Path.GetExtension(item.Path).ToLowerInvariant() is ".lnk" or ".url"
             ? !apps.DuplicatePaths.Contains(item.Path) && File.Exists(item.Path)
             : !apps.IsComplete;
 

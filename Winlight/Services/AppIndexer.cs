@@ -31,6 +31,8 @@ public sealed class AppIndexer(
             FindShortcuts(folder, shortcuts);
         }
 
+        // Both folders can be the same one when a company redirects them.
+        shortcuts = shortcuts.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var targets = shortcuts.ToDictionary(path => path, path => _readShortcutTarget(path) ?? new ShortcutTarget(path, string.Empty));
         var apps = new List<SearchResult>();
         var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -41,15 +43,12 @@ public sealed class AppIndexer(
 
         var knownTitles = apps.Select(app => app.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var storeApps = _storeAppCatalog.GetApps();
-        foreach (var app in storeApps ?? [])
-        {
-            if (knownTitles.Add(app.Name))
-            {
-                apps.Add(IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId));
-            }
-        }
+        var withoutShortcut = (storeApps ?? []).Where(app => !knownTitles.Contains(app.Name)).ToList();
+        apps.AddRange(withoutShortcut.Select(app => IndexedItemFactory.CreateStoreApp(app.Name, app.AppUserModelId)));
+        knownTitles.UnionWith(withoutShortcut.Select(app => app.Name));
 
-        var knownPrograms = targets.Values.Select(target => target.Path)
+        // A shortcut with arguments, for example one that opens a project, does not replace the program itself.
+        var knownPrograms = targets.Values.Where(target => target.Arguments.Length == 0).Select(target => target.Path)
             .Concat((storeApps ?? []).Select(app => app.TargetPath ?? string.Empty))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var installedPrograms = _installedProgramCatalog.GetPrograms();
@@ -126,10 +125,22 @@ public sealed class AppIndexer(
         }
 
         shortcuts.AddRange(SafeEnumerate(directory, path => Directory.EnumerateFiles(path, "*.lnk"), "app shortcuts"));
+        shortcuts.AddRange(SafeEnumerate(
+            directory,
+            path => Directory.EnumerateFiles(path, "*.url").Where(IsGameOrApp),
+            "app links"));
         foreach (var subdirectory in SafeEnumerate(directory, Directory.EnumerateDirectories, "app subdirectories"))
         {
             FindShortcuts(subdirectory, shortcuts);
         }
+    }
+
+    // Steam and other game stores add links such as "steam://rungameid/570". Links to websites are not apps.
+    private static bool IsGameOrApp(string urlFile)
+    {
+        var url = File.ReadLines(urlFile).FirstOrDefault(line => line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))?[4..].Trim();
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme is not ("http" or "https" or "file" or "microsoft-edge" or "mailto");
     }
 
     private static IReadOnlyList<string> SafeEnumerate(

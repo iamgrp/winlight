@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Winlight.Services;
 using Xunit;
 
@@ -111,6 +112,9 @@ public sealed class AppIndexerTests
         var cached = Path.Combine(TestFactory.CreateTempDirectory(), "Package Cache", "runtime.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
         File.Copy(app, cached);
+        var iconOnly = Path.Combine(TestFactory.CreateTempDirectory(), "Windows", "Installer", "{1}", "ARPPRODUCTICON.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(iconOnly)!);
+        File.Copy(app, iconOnly);
 
         Assert.Equal(app, Create($"\"{app}\",0", windows)?.Path, ignoreCase: true);
         Assert.Equal(app, Create(app, installLocation: null)?.Path, ignoreCase: true);
@@ -118,11 +122,66 @@ public sealed class AppIndexerTests
         Assert.Null(Create(console, installLocation: null));
         Assert.Null(Create(uninstaller, installLocation: null));
         Assert.Null(Create(cached, installLocation: null));
+        Assert.Null(Create(iconOnly, installLocation: null));
         Assert.Null(Create(app + ".missing.exe", installLocation: null));
         Assert.Null(Create(@"C:\App\app.ico", installLocation: null));
 
         static InstalledProgram? Create(string displayIcon, string? installLocation)
             => RegistryInstalledProgramCatalog.Create("Some App 1.0", displayIcon, installLocation);
+    }
+
+    [Fact]
+    public void InstalledProgram_WithDamagedText_IsReadOrSkipped()
+    {
+        var app = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe");
+        var keyName = @"Software\Winlight.Tests\" + Guid.NewGuid().ToString("N");
+        using var uninstall = Registry.CurrentUser.CreateSubKey(keyName);
+        try
+        {
+            Add("Extra terminator", app + "\0", Path.GetDirectoryName(app) + "\0junk");
+            Add("Nonsense", "\"<>|?*.exe", "::\\?");
+            uninstall.CreateSubKey("Wrong type").SetValue("DisplayName", 5);
+
+            Assert.Equal(app, RegistryInstalledProgramCatalog.TryRead(uninstall, "Extra terminator")?.Path, ignoreCase: true);
+            Assert.Null(RegistryInstalledProgramCatalog.TryRead(uninstall, "Nonsense"));
+            Assert.Null(RegistryInstalledProgramCatalog.TryRead(uninstall, "Wrong type"));
+            Assert.Null(RegistryInstalledProgramCatalog.TryRead(uninstall, "Missing"));
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(keyName);
+        }
+
+        void Add(string name, string displayIcon, string installLocation)
+        {
+            using var entry = uninstall.CreateSubKey(name);
+            entry.SetValue("DisplayName", name);
+            entry.SetValue("DisplayIcon", displayIcon);
+            entry.SetValue("InstallLocation", installLocation);
+        }
+    }
+
+    [Fact]
+    public void GetApps_IncludesGameLinksButNotWebsites()
+    {
+        var folder = TestFactory.CreateTempDirectory();
+        File.WriteAllText(Path.Combine(folder, "Dota 2.url"), "[InternetShortcut]\r\nURL=steam://rungameid/570\r\n");
+        File.WriteAllText(Path.Combine(folder, "Manual.url"), "[InternetShortcut]\r\nURL=https://example.com/\r\n");
+        File.WriteAllText(Path.Combine(folder, "Empty.url"), string.Empty);
+
+        Assert.Equal("Dota 2", Assert.Single(Scan(folder, _ => null).Apps).Title);
+    }
+
+    [Fact]
+    public void GetApps_SameFolderTwiceAndShortcutsWithArguments_StillFindsTheProgram()
+    {
+        var folder = CreateShortcuts("My project.lnk");
+        var installed = new FakeInstalledProgramCatalog(new InstalledProgram("Visual Studio Code", "Code.exe"));
+
+        var result = new AppIndexer(
+            new FakeStoreAppCatalog(), [folder, folder], _ => new ShortcutTarget("Code.exe", @"D:\project"), installed).GetApps();
+
+        Assert.Equal(["My project", "Visual Studio Code"], result.Apps.Select(app => app.Title).Order());
     }
 
     [Fact]

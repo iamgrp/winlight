@@ -115,6 +115,9 @@ public static class DiscoveryRoots
         roots.Add(Path.Combine(userProfile, "Downloads"));
         using var accounts = Registry.CurrentUser.OpenSubKey(OneDriveAccountsKey);
         roots.AddRange(GetOneDriveFolders(accounts));
+
+        // Still there after signing out of OneDrive, along with the files that were on this PC.
+        roots.Add(Environment.GetEnvironmentVariable("OneDrive") ?? string.Empty);
     }
 
     /// <summary>
