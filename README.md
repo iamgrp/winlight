@@ -58,7 +58,7 @@ To uninstall:
 The first time you run it, Winlight asks before it indexes anything. If you say yes, it looks at:
 
 - apps in the Start menu, including Microsoft Store apps, and installed programs that have no Start menu shortcut
-- files and folders in Desktop, Documents, Downloads, Pictures, Videos and Music
+- files and folders in Desktop, Documents, Downloads, Pictures, Videos, Music and OneDrive
 
 It only stores names, locations and dates. It never reads what's inside your files.
 
