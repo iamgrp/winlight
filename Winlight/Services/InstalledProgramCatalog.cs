@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
-using System.Security;
 using Microsoft.Win32;
 using Serilog;
 
@@ -34,7 +33,7 @@ public sealed class RegistryInstalledProgramCatalog : IInstalledProgramCatalog
             AddPrograms(RegistryHive.LocalMachine, RegistryView.Registry32, programs);
             return programs.DistinctBy(program => program.Path, StringComparer.OrdinalIgnoreCase).ToList();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        catch (Exception ex)
         {
             Log.Warning(ex, "Failed to list installed programs");
             return null;
@@ -50,23 +49,15 @@ public sealed class RegistryInstalledProgramCatalog : IInstalledProgramCatalog
             return null;
         }
 
-        try
+        if (!File.Exists(path) || !HasWindow(path))
         {
-            if (!File.Exists(path) || !HasWindow(path))
-            {
-                return null;
-            }
-
-            // The description is the plain name, without the version or "(User)" that installers add to theirs.
-            var description = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
-            var name = string.IsNullOrEmpty(description) || Path.HasExtension(description) ? displayName.Trim() : description;
-            return HasSetupWord(name) ? null : new InstalledProgram(name, path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
-        {
-            Log.Debug(ex, "Skipped installed program {Path}", path);
             return null;
         }
+
+        // The description is the plain name, without the version or "(User)" that installers add to theirs.
+        var description = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
+        var name = string.IsNullOrEmpty(description) || Path.HasExtension(description) ? displayName.Trim() : description;
+        return HasSetupWord(name) ? null : new InstalledProgram(name, path);
     }
 
     private static void AddPrograms(RegistryHive hive, RegistryView view, List<InstalledProgram> programs)
@@ -75,22 +66,34 @@ public sealed class RegistryInstalledProgramCatalog : IInstalledProgramCatalog
         using var uninstall = root.OpenSubKey(UninstallKey);
         foreach (var name in uninstall?.GetSubKeyNames() ?? [])
         {
-            using var entry = uninstall!.OpenSubKey(name);
-            if (entry == null || entry.GetValue("SystemComponent") is 1)
-            {
-                continue;
-            }
-
-            var program = Create(
-                entry.GetValue("DisplayName") as string,
-                entry.GetValue("DisplayIcon") as string,
-                entry.GetValue("InstallLocation") as string);
-            if (program != null)
+            if (TryRead(uninstall!, name) is { } program)
             {
                 programs.Add(program);
             }
         }
     }
+
+    /// <summary>
+    /// Any installer can write anything here, or lock its entry. One bad entry must not hide the other programs.
+    /// </summary>
+    internal static InstalledProgram? TryRead(RegistryKey uninstall, string name)
+    {
+        try
+        {
+            using var entry = uninstall.OpenSubKey(name);
+            return entry == null || entry.GetValue("SystemComponent") is 1
+                ? null
+                : Create(ReadText(entry, "DisplayName"), ReadText(entry, "DisplayIcon"), ReadText(entry, "InstallLocation"));
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "Skipped installed program {Name}", name);
+            return null;
+        }
+    }
+
+    // Some installers store text with an extra terminator, which .NET returns as part of the text.
+    private static string? ReadText(RegistryKey entry, string name) => (entry.GetValue(name) as string)?.Split('\0')[0];
 
     // DisplayIcon looks like "C:\App\App.exe,0", with or without the quotes and the icon number.
     private static string? GetProgramPath(string? displayIcon)
@@ -116,9 +119,11 @@ public sealed class RegistryInstalledProgramCatalog : IInstalledProgramCatalog
             || DiscoveryRoots.IsUnderNormalizedRoot(path, DiscoveryRoots.NormalizeRoot(folder));
     }
 
-    // Windows keeps the setup files of installed programs in "Package Cache" for repairs.
+    // Windows keeps setup files in "Package Cache" for repairs, and programs that only hold an icon in "Windows\Installer".
     private static bool IsSetupFile(string path)
-        => HasSetupWord(Path.GetFileName(path)) || path.Contains(@"\Package Cache\", StringComparison.OrdinalIgnoreCase);
+        => HasSetupWord(Path.GetFileName(path))
+            || path.Contains(@"\Package Cache\", StringComparison.OrdinalIgnoreCase)
+            || path.Contains(@"\Windows\Installer\", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasSetupWord(string name)
         => SetupWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));

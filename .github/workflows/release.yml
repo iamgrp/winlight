@@ -54,6 +54,8 @@ jobs:
 
             **Most people should download `Winlight-${{ github.ref_name }}-win-x64-setup.exe`** and run it. It works on Intel and AMD PCs and doesn't need admin rights.
 
+            Winlight indexes the names of your apps and of the files in your Desktop, Documents, Downloads, Pictures, Videos, Music and OneDrive folders. OneDrive is included since version 0.1.1. The index stays on your PC.
+
             The files aren't signed, so Windows will probably warn you the first time. If it does, click "More info", then "Run anyway".
 
             The zips are for people who don't want to install anything, or whose PC isn't x64. The ARM64 one hasn't been tested on a real device yet. Each download has a `.sha256` file if you want to check it.

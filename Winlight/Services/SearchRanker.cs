@@ -67,8 +67,16 @@ internal static class SearchRanker
             score += 230;
         }
 
-        // An app's path is its Start Menu location, which says nothing about the app.
-        if (result.TypeHint != TypeHints.App)
+        if (result.TypeHint == TypeHints.App)
+        {
+            // The folder says nothing about an app, but people may know its file name, such as "dfrgui".
+            if (Path.IsPathFullyQualified(result.Path)
+                && AllTokensMatchPrefix(SearchText.Normalize(Path.GetFileNameWithoutExtension(result.Path)), queryTokens))
+            {
+                score += 250;
+            }
+        }
+        else
         {
             if (normalizedPath.Contains(normalizedQuery, StringComparison.Ordinal))
             {

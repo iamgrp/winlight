@@ -235,7 +235,7 @@ public sealed class IndexingCoordinator(IndexManager indexManager, AppIndexer ap
             : policy.ShouldIndex(item.Path);
 
     private static bool ShouldKeepUnseenApp(SearchResult item, AppScanResult apps)
-        => item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+        => Path.GetExtension(item.Path).ToLowerInvariant() is ".lnk" or ".url"
             ? !apps.DuplicatePaths.Contains(item.Path) && File.Exists(item.Path)
             : !apps.IsComplete;
 
