@@ -29,6 +29,25 @@ RestartApplications=no
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
+; Parts of the Windows App SDK that came with older versions. Setup only adds files, so updates have to remove them.
+[InstallDelete]
+Type: files; Name: "{app}\DirectML.dll"
+Type: files; Name: "{app}\onnxruntime.dll"
+Type: files; Name: "{app}\NPUDetect.dll"
+Type: files; Name: "{app}\SessionHandleIPCProxyStub.dll"
+Type: files; Name: "{app}\workloads*.json"
+Type: files; Name: "{app}\Microsoft.ML.OnnxRuntime.dll"
+Type: files; Name: "{app}\Microsoft.Graphics.Imaging*"
+Type: files; Name: "{app}\Microsoft.Graphics.Internal.Imaging.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.AI.*"
+Type: files; Name: "{app}\Microsoft.Windows.ImageCreationInternal.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Internal.*.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Private*.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.SemanticSearch*.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Vision*.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Widgets*"
+Type: files; Name: "{app}\Microsoft.Windows.Workloads*"
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -41,6 +60,30 @@ Name: "{autodesktop}\Winlight"; Filename: "{app}\Winlight.exe"; Tasks: desktopic
 Filename: "{app}\Winlight.exe"; Description: "Launch Winlight"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// Removes the texts in other languages, one folder each, that came with older versions.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Folder: TFindRec;
+  Path: String;
+begin
+  if (CurStep <> ssInstall) or not FindFirst(ExpandConstant('{app}\*'), Folder) then
+    Exit;
+
+  try
+    repeat
+      Path := ExpandConstant('{app}\') + Folder.Name;
+      if (Folder.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and FileExists(Path + '\Microsoft.ui.xaml.dll.mui') then
+      begin
+        DeleteFile(Path + '\Microsoft.ui.xaml.dll.mui');
+        DeleteFile(Path + '\Microsoft.UI.Xaml.Phone.dll.mui');
+        RemoveDir(Path);
+      end;
+    until not FindNext(Folder);
+  finally
+    FindClose(Folder);
+  end;
+end;
+
 // Runs after the user has confirmed the uninstall, and before any file is removed.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
