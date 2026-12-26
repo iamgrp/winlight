@@ -2,7 +2,10 @@ param(
     [string]$Configuration = "Release",
     [string]$Version = "dev",
     [string[]]$Platforms = @("x64", "x86", "ARM64"),
-    [switch]$BuildInstaller
+    [switch]$BuildInstaller,
+    [ValidateSet("x64", "x86", "ARM64")]
+    [string]$InstallerPlatform = "x64",
+    [switch]$SkipZip
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +24,8 @@ function Find-InnoSetupCompiler {
 
     $candidates = @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+        "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
     )
 
     foreach ($candidate in $candidates) {
@@ -81,6 +85,10 @@ foreach ($platform in $Platforms) {
         $app.WaitForExit()
     }
 
+    if ($SkipZip) {
+        continue
+    }
+
     if (Test-Path $zipPath) {
         Remove-Item $zipPath -Force
     }
@@ -91,8 +99,8 @@ foreach ($platform in $Platforms) {
 }
 
 if ($BuildInstaller) {
-    if (-not ($Platforms -contains "x64")) {
-        throw "The installer currently requires the x64 publish output. Include x64 in -Platforms."
+    if (-not ($Platforms -contains $InstallerPlatform)) {
+        throw "The $InstallerPlatform installer needs the $InstallerPlatform build. Include $InstallerPlatform in -Platforms."
     }
 
     $iscc = Find-InnoSetupCompiler
@@ -101,13 +109,15 @@ if ($BuildInstaller) {
     }
 
     $installerScript = Join-Path $repoRoot "installer\Winlight.iss"
-    $x64PublishDir = Join-Path $publishRoot "win-x64"
-    & $iscc "/DMyAppVersion=$Version" "/DPublishDir=$x64PublishDir" $installerScript
+    $installerArch = $InstallerPlatform.ToLowerInvariant()
+    $installerPublishDir = Join-Path $publishRoot "win-$installerArch"
+    Write-Host "Building the $InstallerPlatform setup file."
+    & $iscc /Q "/DMyAppVersion=$Version" "/DArch=$installerArch" "/DPublishDir=$installerPublishDir" $installerScript
     if ($LASTEXITCODE -ne 0) {
         throw "Building the installer failed."
     }
 
-    $installerPath = Join-Path $releaseRoot "Winlight-$Version-win-x64-setup.exe"
+    $installerPath = Join-Path $releaseRoot "Winlight-$Version-win-$installerArch-setup.exe"
     if (-not (Test-Path $installerPath)) {
         throw "Expected installer output was not found: $installerPath"
     }

@@ -3,8 +3,12 @@
 #ifndef MyAppVersion
 #define MyAppVersion "dev"
 #endif
+; x64, x86 or arm64
+#ifndef Arch
+#define Arch "x64"
+#endif
 #ifndef PublishDir
-#define PublishDir "..\artifacts\publish\win-x64"
+#define PublishDir "..\artifacts\publish\win-" + Arch
 #endif
 
 [Setup]
@@ -16,7 +20,15 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\artifacts\release
-OutputBaseFilename=Winlight-{#MyAppVersion}-win-x64-setup
+OutputBaseFilename=Winlight-{#MyAppVersion}-win-{#Arch}-setup
+; Stops with a message on a PC that cannot run this build. ARM PCs with Windows 11 can also run x64 programs.
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+#elif Arch == "x86"
+ArchitecturesAllowed=x86compatible
+#else
+ArchitecturesAllowed=x64compatible
+#endif
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

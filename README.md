@@ -73,13 +73,23 @@ Winlight keeps its data here:
 
 You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.201 or newer.
 
+To build Winlight and install it in one go, open PowerShell in the project folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-and-install.ps1
+```
+
+It picks the right build for your PC (x64, x86 or ARM64) and asks if it can't tell. It also needs [Inno Setup 6](https://jrsoftware.org/isinfo.php), and offers to install that or the .NET SDK if they're missing. You can update and uninstall this Winlight like a downloaded one.
+
+To only build it and run the tests:
+
 ```powershell
 dotnet restore Winlight.sln
 dotnet build Winlight.sln -c Release --no-restore
 dotnet test Winlight.sln -c Release --no-restore --no-build
 ```
 
-To make the zips and the setup file, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
+To make the same files as on the releases page:
 
 ```powershell
 ./scripts/package-release.ps1 -Version dev -BuildInstaller
