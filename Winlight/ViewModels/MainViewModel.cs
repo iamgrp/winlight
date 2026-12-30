@@ -323,6 +323,27 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _actionService.Execute(result);
         }
 
+        await RecordUseAsync(result);
+    }
+
+    public Task<bool> CanRunAsAdminAsync(SearchResult result) => Task.Run(() => _actionService.CanRunAsAdmin(result));
+
+    /// <summary>
+    /// Finishes once the user has answered Windows' question about running the result as administrator.
+    /// </summary>
+    public async Task<AdminLaunch> RunAsAdminAsync(SearchResult result)
+    {
+        var launch = await Task.Run(() => _actionService.RunAsAdmin(result));
+        if (launch == AdminLaunch.Opened)
+        {
+            _ = RecordUseAsync(result);
+        }
+
+        return launch;
+    }
+
+    private async Task RecordUseAsync(SearchResult result)
+    {
         try
         {
             await _searchIndex.IncrementUsageCountAsync(result.Id);

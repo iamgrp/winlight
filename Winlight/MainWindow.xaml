@@ -186,17 +186,17 @@
                             </ResourceDictionary>
                             <ResourceDictionary x:Key="HighContrast" />
                         </ResourceDictionary.ThemeDictionaries>
+                        <!-- Not the ContextFlyout: the list opens that by itself, without selecting the row that was clicked. -->
+                        <MenuFlyout x:Name="ResultMenu">
+                            <MenuFlyoutItem Text="Open" KeyboardAcceleratorTextOverride="Enter" Click="OpenMenuItem_Click" />
+                            <MenuFlyoutItem x:Name="RunAsAdminMenuItem" Text="Run as administrator" KeyboardAcceleratorTextOverride="Ctrl+Shift+Enter" Click="RunAsAdminMenuItem_Click" />
+                            <MenuFlyoutItem Text="Show in folder" KeyboardAcceleratorTextOverride="Ctrl+Enter" Click="ShowInFolderMenuItem_Click" />
+                            <MenuFlyoutItem Text="Copy path" KeyboardAcceleratorTextOverride="Ctrl+C" Click="CopyPathMenuItem_Click" />
+                        </MenuFlyout>
                         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
                         <CornerRadius x:Key="ListViewItemCornerRadius">10</CornerRadius>
                     </ResourceDictionary>
                 </ListView.Resources>
-                <ListView.ContextFlyout>
-                    <MenuFlyout x:Name="ResultMenu">
-                        <MenuFlyoutItem Text="Open" KeyboardAcceleratorTextOverride="Enter" Click="OpenMenuItem_Click" />
-                        <MenuFlyoutItem Text="Show in folder" KeyboardAcceleratorTextOverride="Ctrl+Enter" Click="ShowInFolderMenuItem_Click" />
-                        <MenuFlyoutItem Text="Copy path" KeyboardAcceleratorTextOverride="Ctrl+C" Click="CopyPathMenuItem_Click" />
-                    </MenuFlyout>
-                </ListView.ContextFlyout>
                 <!-- Every keystroke replaces the results, so moving rows around would only flicker. -->
                 <ListView.ItemContainerTransitions>
                     <TransitionCollection />

@@ -134,13 +134,65 @@ public sealed partial class WinlightApp : IDisposable
         WaitFor($"'{expectedTitle}' to be selected", () => SelectedResult, result => result?.StartsWith(expectedTitle, StringComparison.Ordinal) == true);
     }
 
-    public void Press(VirtualKey key)
+    public void Press(VirtualKey key) => Press(key, isRepeat: false);
+
+    /// <summary>Sends what the keyboard sends again and again while a key is held down.</summary>
+    public void KeepHolding(VirtualKey key) => Press(key, isRepeat: true);
+
+    private void Press(VirtualKey key, bool isRepeat)
     {
+        const nint wasDown = 1 << 30;
         // Winlight is on screen a moment before it takes the keyboard, and until then the outer window may have the focus.
         var focus = WaitFor("Winlight to take the keyboard focus", GetFocusedWindow, window => window != IntPtr.Zero && window != Window);
-        PostMessage(focus, WmKeyDown, (nint)key, 1);
+        PostMessage(focus, WmKeyDown, (nint)key, isRepeat ? 1 | wasDown : 1);
         PostMessage(focus, WmKeyUp, (nint)key, unchecked((nint)0xC0000001));
     }
+
+    /// <summary>Presses a key while Winlight sees others held down. The real keyboard stays as it is.</summary>
+    public void Press(VirtualKey key, params VirtualKey[] held)
+    {
+        const byte down = 0x80;
+        var thisThread = GetCurrentThreadId();
+        var winlightThread = GetWindowThreadProcessId(Window, out _);
+        Assert.True(AttachThreadInput(thisThread, winlightThread, attach: true), "Winlight's keyboard state is out of reach.");
+        try
+        {
+            var before = new byte[256];
+            GetKeyboardState(before);
+            var during = before.ToArray();
+            foreach (var other in held)
+            {
+                during[(int)other] = down;
+            }
+
+            SetKeyboardState(during);
+            Press(key);
+
+            // Winlight reads which keys are held when it gets to the message.
+            Thread.Sleep(250);
+            SetKeyboardState(before);
+        }
+        finally
+        {
+            AttachThreadInput(thisThread, winlightThread, attach: false);
+        }
+    }
+
+    /// <summary>Right-clicks a result with the real mouse.</summary>
+    public void RightClick(string title)
+    {
+        var row = ResultItems.Single(item => item.Current.Name.StartsWith(title, StringComparison.Ordinal)).Current.BoundingRectangle;
+        SetCursorPos((int)(row.Left + row.Width / 2), (int)(row.Top + row.Height / 2));
+        SendMouse(MouseRightDown, 0, 0, 0, 0);
+        SendMouse(MouseRightUp, 0, 0, 0, 0);
+    }
+
+    /// <summary>Waits for a menu with exactly these commands, or for no menu.</summary>
+    public void WaitForMenu(params string[] commands)
+        => WaitFor(
+            commands.Length > 0 ? "the menu" : "the menu to close",
+            () => string.Join('|', ReadMenu()),
+            shown => shown == string.Join('|', commands));
 
     /// <summary>Does what Windows does when the hotkey is pressed.</summary>
     public void PressHotkey() => PostMessage(Window, WmHotkey, HotkeyId, 0);
@@ -278,6 +330,13 @@ public sealed partial class WinlightApp : IDisposable
         AssignProcessToJobObject(KillOnExitJob.Value, process.Handle);
         return process;
     }
+
+    // The menu has a window of its own.
+    private IEnumerable<string> ReadMenu() => AutomationElement.RootElement
+        .FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _process!.Id)).Cast<AutomationElement>()
+        .SelectMany(window => window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem)).Cast<AutomationElement>())
+        .Select(command => command.Current.Name)
+        .Distinct();
 
     private IntPtr GetFocusedWindow()
     {

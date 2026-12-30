@@ -140,6 +140,25 @@ public sealed class MainViewModelTests
         await execution;
     }
 
+    [Theory]
+    [InlineData(AdminLaunch.Opened, 1)]
+    [InlineData(AdminLaunch.Declined, 0)]
+    [InlineData(AdminLaunch.NotSupported, 0)]
+    [InlineData(AdminLaunch.Failed, 0)]
+    public async Task RunAsAdminAsync_CountsAsUsedOnlyWhenItOpened(AdminLaunch launch, int expectedUses)
+    {
+        var searchIndex = new ScriptedSearchIndex();
+        var viewModel = TestFactory.CreateViewModel(
+            new InMemorySettingsStore(new WinlightSettings()),
+            new RecordingIndexingCoordinator(),
+            searchIndex,
+            new RecordingActionService { AdminLaunch = launch });
+
+        Assert.Equal(launch, await viewModel.RunAsAdminAsync(TestFactory.Result("app", "App", "App")));
+
+        Assert.Equal(expectedUses, searchIndex.IncrementedIds.Count);
+    }
+
     [Fact]
     public async Task ToggleIndexAllDrives_WhileIndexing_SavesAndRestartsIndexing()
     {

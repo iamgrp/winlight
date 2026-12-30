@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Winlight.Models;
+using Winlight.Services;
 
 namespace Winlight;
 
@@ -18,6 +19,7 @@ public sealed partial class MainWindow
 
     private readonly ResultIconCache _icons = new();
     private readonly HashSet<SelectorItem> _preparedContainers = [];
+    private bool _isRunningAsAdmin;
 
     internal static Visibility VisibleIfNotEmpty(string text)
         => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
@@ -184,20 +186,32 @@ public sealed partial class MainWindow
 
     private void ResultsList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
+        // The menu opens once it is known what belongs in it. There is nothing to act on between or below the rows.
+        args.Handled = true;
         for (var element = args.OriginalSource as DependencyObject; element != null; element = VisualTreeHelper.GetParent(element))
         {
-            if (element is ListViewItem { Content: SearchResult result })
+            if (element is ListViewItem { Content: SearchResult result } row)
             {
                 ResultsList.SelectedItem = result;
+                _ = ShowMenuAsync(row, result, args.TryGetPosition(row, out var position) ? position : null);
                 return;
             }
         }
+    }
 
-        // There is nothing to act on between or below the rows.
-        args.Handled = true;
+    private async Task ShowMenuAsync(ListViewItem row, SearchResult result, Windows.Foundation.Point? position)
+    {
+        var canRunAsAdmin = await ViewModel.CanRunAsAdminAsync(result);
+        if (_windowChromeService.IsVisible(_hwnd) && ReferenceEquals(ResultsList.SelectedItem, result))
+        {
+            RunAsAdminMenuItem.Visibility = canRunAsAdmin ? Visibility.Visible : Visibility.Collapsed;
+            ResultMenu.ShowAt(row, new FlyoutShowOptions { Position = position });
+        }
     }
 
     private void OpenMenuItem_Click(object sender, RoutedEventArgs e) => _ = OpenSelectedAsync(revealInExplorer: false);
+
+    private void RunAsAdminMenuItem_Click(object sender, RoutedEventArgs e) => _ = RunSelectedAsAdminAsync();
 
     private void ShowInFolderMenuItem_Click(object sender, RoutedEventArgs e) => _ = OpenSelectedAsync(revealInExplorer: true);
 
@@ -220,11 +234,60 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task OpenSelectedAsync(bool revealInExplorer)
+    {
+        if (await GetResultToOpenAsync() is { } result)
+        {
+            await ExecuteAndHideAsync(result, revealInExplorer);
+        }
+    }
+
+    private async Task RunSelectedAsAdminAsync()
+    {
+        if (_isRunningAsAdmin)
+        {
+            return;
+        }
+
+        _isRunningAsAdmin = true;
+        try
+        {
+            if (await GetResultToOpenAsync() is not { } result)
+            {
+                return;
+            }
+
+            // Windows shows its question in front only while Winlight is, so stay open until it is answered.
+            var search = _latestSearch;
+            var launch = await ViewModel.RunAsAdminAsync(result);
+            if (launch == AdminLaunch.NotSupported)
+            {
+                NotifyFromTray("Not opened", $"Windows can't run {result.Title} as administrator.");
+                return;
+            }
+
+            // By now Winlight may have been closed and opened again for something else.
+            if (ReferenceEquals(search, _latestSearch) && _windowChromeService.IsVisible(_hwnd))
+            {
+                HideLauncher();
+            }
+
+            if (launch == AdminLaunch.Failed)
+            {
+                NotifyFromTray("Not opened", $"{result.Title} couldn't be opened as administrator.");
+            }
+        }
+        finally
+        {
+            _isRunningAsAdmin = false;
+        }
+    }
+
     /// <summary>
-    /// Opens the selected result of the search for the text that is in the box now. The list still shows the previous
+    /// Returns the selected result of the search for the text that is in the box now. The list still shows the previous
     /// results for a moment after typing, so a quick Enter has to wait for the new ones.
     /// </summary>
-    private async Task OpenSelectedAsync(bool revealInExplorer)
+    private async Task<SearchResult?> GetResultToOpenAsync()
     {
         if (SearchInput.Text != _latestSearchText)
         {
@@ -234,12 +297,9 @@ public sealed partial class MainWindow
 
         var search = _latestSearch;
         await search;
-        if (ReferenceEquals(search, _latestSearch)
-            && _windowChromeService.IsVisible(_hwnd)
-            && ResultsList.SelectedItem is SearchResult result)
-        {
-            await ExecuteAndHideAsync(result, revealInExplorer);
-        }
+        return ReferenceEquals(search, _latestSearch) && _windowChromeService.IsVisible(_hwnd)
+            ? ResultsList.SelectedItem as SearchResult
+            : null;
     }
 
     private async Task ExecuteAndHideAsync(SearchResult result, bool revealInExplorer)

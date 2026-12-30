@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 using Serilog;
@@ -6,9 +7,25 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Winlight.Services;
 
+public enum AdminLaunch
+{
+    Opened,
+
+    /// <summary>The user answered No when Windows asked.</summary>
+    Declined,
+    NotSupported,
+    Failed
+}
+
 public interface ISearchResultActionService
 {
     void Execute(SearchResult result);
+
+    /// <summary>Can take a moment, so call it on a background thread.</summary>
+    bool CanRunAsAdmin(SearchResult result);
+
+    /// <summary>Waits until the user has answered Windows' question, so call it on a background thread.</summary>
+    AdminLaunch RunAsAdmin(SearchResult result);
 
     void RevealInExplorer(SearchResult result);
 
@@ -17,6 +34,8 @@ public interface ISearchResultActionService
 
 public sealed class ActionExecutor : ISearchResultActionService
 {
+    private const int ErrorCancelled = 1223;
+
     public void Execute(SearchResult result)
     {
         if (string.IsNullOrEmpty(result.Path))
@@ -24,6 +43,45 @@ public sealed class ActionExecutor : ISearchResultActionService
             return;
         }
 
+        try
+        {
+            Process.Start(CreateStartInfo(result));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to execute path: {Path}", result.Path);
+        }
+    }
+
+    public bool CanRunAsAdmin(SearchResult result) => AdminSupport.CanRunAsAdmin(result);
+
+    public AdminLaunch RunAsAdmin(SearchResult result)
+    {
+        if (!CanRunAsAdmin(result))
+        {
+            return AdminLaunch.NotSupported;
+        }
+
+        var processStartInfo = CreateStartInfo(result);
+        processStartInfo.Verb = AdminSupport.Verb;
+        try
+        {
+            Process.Start(processStartInfo);
+            return AdminLaunch.Opened;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            return AdminLaunch.Declined;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to run as administrator: {Path}", result.Path);
+            return AdminLaunch.Failed;
+        }
+    }
+
+    private static ProcessStartInfo CreateStartInfo(SearchResult result)
+    {
         var processStartInfo = new ProcessStartInfo
         {
             FileName = result.Path,
@@ -35,14 +93,7 @@ public sealed class ActionExecutor : ISearchResultActionService
             processStartInfo.WorkingDirectory = Path.GetDirectoryName(result.Path);
         }
 
-        try
-        {
-            Process.Start(processStartInfo);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to execute path: {Path}", result.Path);
-        }
+        return processStartInfo;
     }
 
     public void RevealInExplorer(SearchResult result)

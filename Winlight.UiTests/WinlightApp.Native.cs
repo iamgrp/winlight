@@ -7,6 +7,8 @@ public enum VirtualKey
 {
     Tab = 0x09,
     Enter = 0x0D,
+    Shift = 0x10,
+    Control = 0x11,
     Escape = 0x1B,
     Up = 0x26,
     Down = 0x28
@@ -18,6 +20,8 @@ public sealed partial class WinlightApp
     private const uint WmKeyUp = 0x101;
     private const uint WmHotkey = 0x312;
     private const int HotkeyId = 9000;
+    private const uint MouseRightDown = 0x8;
+    private const uint MouseRightUp = 0x10;
     private const uint ModAlt = 1;
     private const uint ModControl = 2;
 
@@ -59,6 +63,24 @@ public sealed partial class WinlightApp
 
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr window, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", EntryPoint = "mouse_event")]
+    private static extern void SendMouse(uint action, int x, int y, uint data, nint extra);
+
+    [DllImport("kernel32.dll")]
+    private static extern int GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(int thread, int otherThread, bool attach);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetKeyboardState(byte[] keys);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetKeyboardState(byte[] keys);
 
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

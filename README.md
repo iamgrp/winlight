@@ -13,6 +13,7 @@ It finds apps, files and folders by name. Everything runs on your PC and nothing
 | `Alt+Space` | Open Winlight |
 | `Up` / `Down` | Move through the results |
 | `Enter` | Open the selected result |
+| `Ctrl+Shift+Enter` | Run it as administrator, if it's an app that can |
 | `Ctrl+Enter` | Show it in its folder |
 | `Ctrl+C` | Copy its path |
 | `Tab` | Switch between all results, apps, files and folders, images, and videos |

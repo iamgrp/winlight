@@ -68,6 +68,19 @@ public sealed class BehaviorTests : IClassFixture<WinlightApp>
     }
 
     [Fact]
+    public void Enter_HeldDown_OpensOnlyOnce()
+    {
+        var openedBefore = _app.OpenedItems.Length;
+        _app.SearchFor(WinlightApp.FirstItem, WinlightApp.FirstItem);
+
+        _app.KeepHolding(VirtualKey.Enter);
+
+        Thread.Sleep(500);
+        Assert.True(_app.IsVisible);
+        Assert.Equal(openedBefore, _app.OpenedItems.Length);
+    }
+
+    [Fact]
     public void ArrowKeys_ChooseWhatEnterOpens()
     {
         var openedBefore = _app.OpenedItems.Length;
@@ -111,6 +124,46 @@ public sealed class BehaviorTests : IClassFixture<WinlightApp>
         _app.WaitUntil("the hint to disappear", () => !_app.ShowsText("Show in folder"));
     }
 
+    [GitHubFact]
+    public void RightClick_OpensTheMenuOfTheClickedResult()
+    {
+        _app.SearchFor("zqitem", WinlightApp.FirstItem);
+        _app.RightClick(WinlightApp.SecondItem);
+        _app.WaitForMenu("Open", "Run as administrator", "Show in folder", "Copy path");
+        Assert.StartsWith(WinlightApp.SecondItem, _app.SelectedResult, StringComparison.Ordinal);
+
+        _app.Press(VirtualKey.Escape);
+        _app.WaitForMenu();
+        _app.SearchFor(WinlightApp.FolderItem, WinlightApp.FolderItem);
+        _app.RightClick(WinlightApp.FolderItem);
+        _app.WaitForMenu("Open", "Show in folder", "Copy path");
+    }
+
+    [Fact]
+    public void CtrlShiftEnter_WhatCannotRunAsAdministrator_StaysOpen()
+    {
+        _app.SearchFor(WinlightApp.FolderItem, WinlightApp.FolderItem);
+
+        _app.Press(VirtualKey.Enter, VirtualKey.Control, VirtualKey.Shift);
+
+        Thread.Sleep(500);
+        Assert.True(_app.IsVisible);
+        Assert.StartsWith(WinlightApp.FolderItem, _app.SelectedResult, StringComparison.Ordinal);
+    }
+
+    [GitHubFact]
+    public void CtrlShiftEnter_Program_OpensItAndCloses()
+    {
+        var openedBefore = _app.OpenedItems.Length;
+        _app.SearchFor(WinlightApp.FirstItem, WinlightApp.FirstItem);
+
+        _app.Press(VirtualKey.Enter, VirtualKey.Control, VirtualKey.Shift);
+
+        _app.WaitUntil("the result to be opened", () => _app.OpenedItems.Length > openedBefore);
+        Assert.Equal([WinlightApp.FirstItem], _app.OpenedItems[openedBefore..]);
+        _app.WaitUntil("Winlight to close", () => !_app.IsVisible);
+    }
+
     [Fact]
     public void Escape_ClosesAndTheNextOpeningIsEmpty()
     {
@@ -136,5 +189,17 @@ public sealed class BehaviorTests : IClassFixture<WinlightApp>
         _app.WaitUntil("Winlight to close", () => !_app.IsVisible);
         _app.PressHotkey();
         _app.WaitUntil("Winlight to open", () => _app.IsVisible);
+    }
+}
+
+/// <summary>For tests that use the real mouse, or that Windows would ask to allow on a PC where someone is working.</summary>
+public sealed class GitHubFactAttribute : FactAttribute
+{
+    public GitHubFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
+        {
+            Skip = "Runs on GitHub only. Set GITHUB_ACTIONS=true to run it here.";
+        }
     }
 }

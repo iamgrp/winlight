@@ -336,6 +336,12 @@ public sealed partial class MainWindow : WindowEx
             case VirtualKey.Up:
                 MoveSelection(-1);
                 break;
+            case VirtualKey.Enter when e.KeyStatus.WasKeyDown:
+                // Holding Enter down opens only once.
+                break;
+            case VirtualKey.Enter when ctrlPressed && IsKeyDown(VirtualKey.Shift):
+                _ = RunSelectedAsAdminAsync();
+                break;
             case VirtualKey.Enter:
                 _ = OpenSelectedAsync(revealInExplorer: ctrlPressed);
                 break;

@@ -231,7 +231,13 @@ internal sealed class RecordingActionService : ISearchResultActionService
 {
     public List<string> ExecutedIds { get; } = [];
 
+    public AdminLaunch AdminLaunch { get; set; }
+
     public void Execute(SearchResult result) => ExecutedIds.Add(result.Id);
+
+    public bool CanRunAsAdmin(SearchResult result) => AdminLaunch != AdminLaunch.NotSupported;
+
+    public AdminLaunch RunAsAdmin(SearchResult result) => AdminLaunch;
 
     public void RevealInExplorer(SearchResult result)
     {
