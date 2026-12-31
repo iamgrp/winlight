@@ -18,6 +18,9 @@ public interface IStoreAppCatalog
 /// </summary>
 public sealed class ShellStoreAppCatalog : IStoreAppCatalog
 {
+    // Two reads at the same time get the same shell object, and the first to finish would release it under the other.
+    private static readonly Lock OneAtATime = new();
+
     public IReadOnlyList<StoreApp>? GetApps()
     {
         IReadOnlyList<StoreApp>? apps = null;
@@ -25,7 +28,10 @@ public sealed class ShellStoreAppCatalog : IStoreAppCatalog
         {
             try
             {
-                apps = ReadApplicationsFolder();
+                lock (OneAtATime)
+                {
+                    apps = ReadApplicationsFolder();
+                }
             }
             catch (Exception ex)
             {

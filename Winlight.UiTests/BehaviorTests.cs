@@ -137,6 +137,10 @@ public sealed class BehaviorTests : IClassFixture<WinlightApp>
         _app.SearchFor(WinlightApp.FolderItem, WinlightApp.FolderItem);
         _app.RightClick(WinlightApp.FolderItem);
         _app.WaitForMenu("Open", "Show in folder", "Copy path");
+
+        // Winlight closes on Escape only while no menu is open, which the next test relies on.
+        _app.Press(VirtualKey.Escape);
+        _app.WaitForMenu();
     }
 
     [Fact]

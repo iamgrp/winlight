@@ -196,4 +196,12 @@ public sealed class AppIndexerTests
         Assert.NotNull(apps);
         Assert.DoesNotContain(apps, app => app.AppUserModelId.Contains("://"));
     }
+
+    [Fact]
+    public async Task ShellStoreAppCatalog_ReadSeveralTimesAtOnce_AlwaysListsTheApps()
+    {
+        var reads = Enumerable.Range(0, 4).Select(_ => Task.Run(() => new ShellStoreAppCatalog().GetApps()));
+
+        Assert.DoesNotContain(null, await Task.WhenAll(reads));
+    }
 }

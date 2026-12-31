@@ -77,6 +77,9 @@ internal static class AdminSupport
         const uint firstId = 1;
         const uint lastId = 0x7FFF;
         const uint verbName = 4;
+
+        // Leaves out commands such as "Pin to Start", which are slow to prepare and keep waiting while the PC is locked.
+        const uint mainCommandsOnly = 1;
         const int maxLength = 256;
 
         var itemId = typeof(IShellItem).GUID;
@@ -94,7 +97,7 @@ internal static class AdminSupport
             var contextMenuId = typeof(IContextMenu).GUID;
             if (item.BindToHandler(IntPtr.Zero, ref menuHandler, ref contextMenuId, out handler) < 0
                 || handler is not IContextMenu commands
-                || commands.QueryContextMenu(menu, 0, firstId, lastId, 0) < 0)
+                || commands.QueryContextMenu(menu, 0, firstId, lastId, mainCommandsOnly) < 0)
             {
                 return false;
             }
